@@ -18,6 +18,8 @@ class WebChessClient {
     this.pendingPromotionMove = null;
     this.awaitingResume = false;
     this.currentGameStatus = null; // 'waiting' | 'active' for the current multiplayer game
+    this.aiRequest = null; // outstanding AI move request: { id, fen }
+    this.aiRequestCounter = 0;
     this.pendingResignGameId = null; // saved game to resign once a new join succeeds
 
     // Make this instance globally accessible for testing
@@ -434,6 +436,7 @@ class WebChessClient {
     this.selectedSquare = null;
     this.validMoves = [];
     this.pendingPromotionMove = null;
+    this.aiRequest = null;
     this.terminateAIWorkers();
     this.clearSessionStorage();
     this.updateResumeButton();
@@ -528,8 +531,10 @@ class WebChessClient {
       this.playerColor = 'spectator';
     }
 
-    // Reset AI pause state
+    // Reset AI pause state and any request left from a previous game (a new
+    // game at the same position would otherwise look like a duplicate)
     this.aiPaused = false;
+    this.aiRequest = null;
     const pauseBtn = document.getElementById('pause-ai-btn');
     if (pauseBtn) {
       pauseBtn.textContent = 'Pause';
@@ -585,12 +590,23 @@ class WebChessClient {
     }
     if (type === 'MOVE_CALCULATED') {
       if (!this.isPracticeMode || !this.chess) return;
-      const move = data && data.move;
+      // Only the reply to the outstanding request, for the position it was
+      // computed from, may move: duplicates and stale replies are dropped
+      const request = this.aiRequest;
+      if (!request || !data || data.requestId !== request.id) return;
+      this.aiRequest = null;
+      if (this.currentPracticeFen() !== request.fen) return;
+      const move = data.move;
       if (move) {
         // makeMove applies the move and schedules the next AI move if needed
         this.makeMove(move.from, move.to, move.promotion || null);
       }
     }
+  }
+
+  // Position sent to the AI worker (and used to match its reply)
+  currentPracticeFen() {
+    return this.chess.stateManager.getFENPosition(this.chess.board, this.chess.currentTurn, this.chess.castlingRights, this.chess.enPassantTarget);
   }
 
   // 'check' is a game in progress too: the side in check must still move
@@ -606,12 +622,16 @@ class WebChessClient {
     const worker = turn === 'white' ? this.whiteAIWorker : this.blackAIWorker;
     if (!worker) return;
 
-    // Get FEN position to send to worker
-    const fen = this.chess.stateManager.getFENPosition(this.chess.board, this.chess.currentTurn, this.chess.castlingRights, this.chess.enPassantTarget);
+    // One request per position: Step, Pause/Resume or Resume while the AI
+    // is already thinking about this position must not ask again
+    const fen = this.currentPracticeFen();
+    if (this.aiRequest && this.aiRequest.fen === fen) return;
+    this.aiRequest = { id: ++this.aiRequestCounter, fen };
     worker.postMessage({
       type: 'CALCULATE_MOVE',
       data: {
-        fen: fen
+        fen: fen,
+        requestId: this.aiRequest.id
       }
     });
   }

@@ -98,13 +98,16 @@ self.onmessage = function(e) {
                 type: 'MOVE_CALCULATED',
                 data: {
                     move: bestMove,
-                    timeTaken: timeTaken
+                    timeTaken: timeTaken,
+                    // Echoed so the page can match the reply to its request
+                    requestId: data.requestId
                 }
             });
         } catch (err) {
             self.postMessage({
                 type: 'ERROR',
-                error: err.toString()
+                error: err.toString(),
+                requestId: data.requestId
             });
         }
     }

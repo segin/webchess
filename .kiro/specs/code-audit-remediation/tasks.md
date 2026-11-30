@@ -156,7 +156,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Remove server-side escaping
   - _Audit: medium, server + client_
 
-- [ ] 25. Match AI replies to their requests
+- [x] 25. Match AI replies to their requests
   - `script.js:521-575,346-349`: Step / Pause-Resume / Leave-Resume send duplicate requests; extra replies hit the current position
   - Tag requests; one outstanding request per side; drop mismatched replies
   - _Audit: medium, client_
