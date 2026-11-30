@@ -75,4 +75,70 @@ describe('Socket server hostile input', () => {
       await expect(bystander.waitFor('session-token')).resolves.toHaveProperty('token');
     });
   });
+
+  describe('move broadcast', () => {
+    // Host (white) and guest (black) in a fresh active game
+    const startGame = async () => {
+      const host = await connect({});
+      host.emit('host-game');
+      const { gameId } = await host.waitFor('game-created');
+      const guest = await connect({});
+      guest.emit('join-game', { gameId });
+      await Promise.all([host.waitFor('game-start'), guest.waitFor('game-start')]);
+      return { host, guest, gameId };
+    };
+
+    test('relays the engine record of the move, not the client object', async () => {
+      const { host, guest, gameId } = await startGame();
+      host.emit('make-move', {
+        gameId,
+        move: {
+          from: { row: 6, col: 4 },
+          to: { row: 4, col: 4 },
+          // Spoofed metadata and padding the client should not be able to relay
+          piece: 'queen',
+          captured: 'king',
+          pad: 'x'.repeat(10000)
+        }
+      });
+      const { move } = await guest.waitFor('move-made');
+      expect(move).toEqual({
+        from: { row: 6, col: 4 },
+        to: { row: 4, col: 4 },
+        piece: 'pawn',
+        color: 'white',
+        captured: null,
+        promotion: null
+      });
+    });
+
+    test('reports captures from the engine', async () => {
+      const { host, guest, gameId } = await startGame();
+      const play = async (player, from, to, n) => {
+        player.emit('make-move', { gameId, move: { from, to } });
+        await guest.waitFor('move-made', { predicate: d => d.gameState.moveHistory.length === n });
+      };
+      await play(host, { row: 7, col: 6 }, { row: 5, col: 5 }, 1); // Nf3
+      await play(guest, { row: 1, col: 4 }, { row: 3, col: 4 }, 2); // e5
+      host.emit('make-move', { gameId, move: { from: { row: 5, col: 5 }, to: { row: 3, col: 4 } } }); // Nxe5
+      const { move } = await guest.waitFor('move-made', {
+        predicate: d => d.gameState.moveHistory.length === 3
+      });
+      expect(move).toMatchObject({ piece: 'knight', captured: 'pawn' });
+    });
+
+    test('a deeply nested field on a legal move does not crash the server', async () => {
+      const { host, guest, gameId } = await startGame();
+      const junk = nestedArrayJson(20000);
+      host.sendRaw(
+        `42["make-move",{"gameId":"${gameId}","move":{"from":{"row":6,"col":4},` +
+        `"to":{"row":4,"col":4},"junk":${junk}}}]`
+      );
+      const { move } = await guest.waitFor('move-made');
+      expect(move).not.toHaveProperty('junk');
+
+      const bystander = await connect({});
+      await expect(bystander.waitFor('session-token')).resolves.toHaveProperty('token');
+    });
+  });
 });

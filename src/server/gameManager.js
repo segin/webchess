@@ -253,8 +253,30 @@ class GameManager {
 
     return {
       success: true,
+      move: this._describeLastMove(game.chess),
       gameState: game.chess.getGameState(),
       nextTurn: game.chess.currentTurn
+    };
+  }
+
+  /**
+   * Describe the move the engine just applied, built only from engine state
+   * so nothing the client sent (extra fields, spoofed piece/capture data,
+   * hostile nesting) is relayed to the other player.
+   * @param {ChessGame} chess - Game engine
+   * @returns {Object|null} {from, to, piece, color, captured, promotion}
+   * @private
+   */
+  _describeLastMove(chess) {
+    const last = chess.moveHistory[chess.moveHistory.length - 1];
+    if (!last) return null;
+    return {
+      from: { row: last.from.row, col: last.from.col },
+      to: { row: last.to.row, col: last.to.col },
+      piece: last.piece,
+      color: last.color,
+      captured: last.captured || null,
+      promotion: last.promotion || null
     };
   }
 

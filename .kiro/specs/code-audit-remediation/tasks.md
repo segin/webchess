@@ -16,7 +16,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Test: non-string and nested tokens are replaced, valid UUIDs are kept
   - _Audit: critical, server_
 
-- [ ] 2. Broadcast a server-built move instead of the client's object
+- [x] 2. Broadcast a server-built move instead of the client's object
   - `src/server/index.js:170-179` re-broadcasts the raw client `move` in `move-made`
   - Same stack-overflow crash via a junk field; also lets an opponent spoof move-list entries and pad every broadcast (up to the buffer limit)
   - Build `{from:{row,col}, to:{row,col}, promotion}` from validated input / the engine result
@@ -91,9 +91,9 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Evict stats for players with no games (or drop the unused feature)
   - _Audit: medium, server_
 
-- [ ] 14. Render multiplayer move history from server data
+- [x] 14. Render multiplayer move history from server data
   - `script.js:156,1262-1292` formats the opponent-supplied move: wrong notation (`Ne5` for `Nxe5`, `Qg8=Q` for `hxg8=Q`) and spoofable
-  - Render from `data.gameState.moveHistory`
+  - Resolved by task 2: `move-made` now carries the engine record (correct `piece`/`captured`), which the client formats
   - _Audit: medium, client_
 
 - [ ] 15. Stop timed-out AI searches from poisoning the transposition table

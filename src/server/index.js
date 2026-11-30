@@ -183,8 +183,9 @@ io.on('connection', (socket) => {
     const result = gameManager.makeMove(gameId, socket.sessionToken, move);
 
     if (result.success) {
+      // Relay the engine's record of the move, never the client's object
       io.to(gameId).emit('move-made', {
-        move,
+        move: result.move,
         gameState: result.gameState,
         nextTurn: result.nextTurn
       });
