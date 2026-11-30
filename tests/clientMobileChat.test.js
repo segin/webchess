@@ -48,6 +48,14 @@ describe('mobile chat', () => {
     expect(mobileText()).toContain('hello from my phone');
   });
 
+  test('incoming chat is shown exactly as typed and never parsed as HTML', () => {
+    const text = "I'm <3 & <img src=x onerror=alert(1)>";
+    harness.socket.serverEmit('chat-message', { gameId: 'AAAAAA', message: text, sender: 'White', isOwn: false });
+    const list = document.getElementById('chat-messages');
+    expect(list.querySelector('.chat-text').textContent).toBe(text);
+    expect(list.querySelector('img')).toBeNull();
+  });
+
   test('a message sent from the desktop input also appears in the overlay', () => {
     document.getElementById('chat-input').value = 'hello from my laptop';
     client.sendChatMessage();

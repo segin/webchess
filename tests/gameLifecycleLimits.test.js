@@ -113,4 +113,18 @@ describe('game lifecycle limits', () => {
     const gameId = startGame();
     expect(gm.addChatMessage(gameId, 'host', 'good luck').success).toBe(true);
   });
+
+  test('chat is stored as typed, not HTML-escaped', () => {
+    const gameId = startGame();
+    const text = "I'm <3 & \"ok\"";
+    expect(gm.addChatMessage(gameId, 'host', text).chatMessage.message).toBe(text);
+    expect(gm.getChatMessages(gameId, 'guest').messages[0].message).toBe(text);
+  });
+
+  test('chat is capped at 200 characters without splitting a character', () => {
+    const gameId = startGame();
+    const stored = gm.addChatMessage(gameId, 'host', '♞'.repeat(150) + '😀'.repeat(100)).chatMessage.message;
+    expect(Array.from(stored)).toHaveLength(200);
+    expect(stored.endsWith('😀')).toBe(true);
+  });
 });

@@ -151,7 +151,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Toggle `hidden`; add sent messages to both lists
   - _Audit: medium, client_
 
-- [ ] 24. Stop double-escaping chat
+- [x] 24. Stop double-escaping chat
   - Server HTML-escapes (`gameManager.js:420`) and the client renders with `textContent`
   - Remove server-side escaping
   - _Audit: medium, server + client_

@@ -3,25 +3,6 @@ const {
   randomBytes
 } = require('crypto');
 const ChessGame = require('../shared/chessGame');
-function escapeHTML(str) {
-  if (!str) return '';
-  return str.replace(/[&<>"']/g, function (m) {
-    switch (m) {
-      case '&':
-        return '&amp;';
-      case '<':
-        return '&lt;';
-      case '>':
-        return '&gt;';
-      case '"':
-        return '&quot;';
-      case "'":
-        return '&#039;';
-      default:
-        return m;
-    }
-  });
-}
 // Game IDs: 6 case-insensitive alphanumeric characters (36^6, ~2.2 billion)
 const GAME_ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const GAME_ID_LENGTH = 6;
@@ -555,8 +536,10 @@ class GameManager {
       };
     }
 
-    // Sanitize and validate message
-    const sanitizedMessage = escapeHTML(message.trim().substring(0, 200));
+    // Validate and cap the message (200 code points). It is stored as the
+    // player typed it: clients render chat as text (textContent), so
+    // HTML-escaping here only showed the opponent &amp;, &lt; and &#039;.
+    const sanitizedMessage = Array.from(message.trim()).slice(0, 200).join('');
     if (!sanitizedMessage) {
       return {
         success: false,
