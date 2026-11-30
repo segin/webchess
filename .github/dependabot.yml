@@ -18,7 +18,14 @@ updates:
     labels:
       - "dependencies"
       - "automated"
-    
+    ignore:
+      # jsdom 26 is the last major that runs on Node 18-21: 27+ needs Node 20+,
+      # 30+ needs 22.22+, and 31 pulls in an ESM-only dependency Jest can only
+      # load on Node 24.9+ (#228 failed every client test suite). It is a test-only
+      # dependency; drop this once the oldest supported Node is 24.9 or later.
+      - dependency-name: "jsdom"
+        update-types: ["version-update:semver-major"]
+
   # Enable version updates for GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
