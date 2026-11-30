@@ -204,3 +204,10 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [ ] 55. `pr-validation.yml`: make commit-message validation meaningful; report per-step status in the PR comment (`:44-57`)
 - [ ] 56. `server_tokens off` in nginx; Docker runtime user in its own group
 - [ ] 57. CI check that `public/shared.bundle.js` matches a fresh build
+
+## Found during remediation
+
+- [x] 58. Practice AI never moves while it is in check
+  - `makeAIMove`, `stepAI` and practice resume only continued when `gameStatus === 'active'`; the engine reports `'check'` for a position in check, so after e.g. 1.e4 f6 2.Qh5+ the computer never replied
+  - Treat `'check'` as in progress (`isPracticeGameInProgress()`)
+  - _Found: client, while working on tasks 25-27_

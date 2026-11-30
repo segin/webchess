@@ -378,7 +378,7 @@ class WebChessClient {
     this.updateGameBoard();
 
     // Continue AI play if needed
-    if (this.chess.gameStatus === 'active' && this.players &&
+    if (this.isPracticeGameInProgress() && this.players &&
         this.players[this.chess.currentTurn] && this.players[this.chess.currentTurn].type === 'ai') {
       setTimeout(() => this.makeAIMove(), 500);
     }
@@ -593,8 +593,13 @@ class WebChessClient {
     }
   }
 
+  // 'check' is a game in progress too: the side in check must still move
+  isPracticeGameInProgress() {
+    return !!this.chess && (this.chess.gameStatus === 'active' || this.chess.gameStatus === 'check');
+  }
+
   makeAIMove(force = false) {
-    if (!this.isPracticeMode || !this.chess || this.chess.gameStatus !== 'active') return;
+    if (!this.isPracticeMode || !this.isPracticeGameInProgress()) return;
     if (this.aiPaused && !force) return;
     const turn = this.chess.currentTurn;
     if (!this.players || !this.players[turn] || this.players[turn].type !== 'ai') return;
@@ -624,7 +629,7 @@ class WebChessClient {
   }
 
   stepAI() {
-    if (this.isPracticeMode && this.practiceMode === 'ai-vs-ai' && this.chess && this.chess.gameStatus === 'active') {
+    if (this.isPracticeMode && this.practiceMode === 'ai-vs-ai' && this.isPracticeGameInProgress()) {
       this.makeAIMove(true);
     }
   }
