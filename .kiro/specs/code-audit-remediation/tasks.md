@@ -185,7 +185,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [x] 36. Don't generate en passant moves for the side not to move (`chessGame.js:3224-3240`, `moveGenerator.js:76-80`)
 - [x] 37. Declare a dead position drawn even when reached with check (`chessGame.js:1588-1603`)
 - [x] 38. Make `loadFromState` restore clocks, winner, check state and position history (`chessGame.js:3537-3575`)
-- [ ] 39. Make `makeMove` atomic: validate turn before mutating the board (`chessGame.js:259,1513`)
+- [x] 39. Make `makeMove` atomic: validate turn before mutating the board (`chessGame.js:259,1513`)
 - [ ] 40. Quiescence search: include en passant captures and promotions; no stand-pat while in check (`chessAI.js:372-422`) — en passant done in task 16
 - [ ] 41. Make the AI repetition-aware (avoid repeating when ahead)
 - [ ] 42. Remove AI dead code (`cloneGame`, `getPositionValue`, `positionValues`)

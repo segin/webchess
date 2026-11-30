@@ -233,6 +233,19 @@ class ChessGame {
       const { from, to, promotion } = move;
       const piece = this.board[from.row][from.col];
 
+      // Even without full validation (AI search, internal callers), refuse
+      // a move that cannot be applied before anything is mutated: the turn
+      // check further down used to throw after the board had changed,
+      // leaving a half-applied move with no history entry to undo.
+      if (options.skipValidation) {
+        if (!piece) {
+          return this.errorHandler.createError('NO_PIECE', 'No piece at source square');
+        }
+        if (piece.color !== this.currentTurn) {
+          return this.errorHandler.createError('WRONG_TURN', 'Not your turn');
+        }
+      }
+
       // Store original piece for game state update
       const originalPiece = { ...piece };
 
