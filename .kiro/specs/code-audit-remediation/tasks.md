@@ -113,7 +113,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Result (plain Node, this machine): middlegame hard now completes depth 4 in 1.3 s (was 3 in 5.2 s), expert depth 5 in 4.0 s (was 3 in 5.0 s); perft unchanged
   - _Audit: medium, AI_
 
-- [ ] 17. Fix nginx caching of unversioned assets
+- [x] 17. Fix nginx caching of unversioned assets
   - `deployment/nginx.conf:56-64`, `nginx-subdomain.conf:71-79`: `expires 1y` + `immutable` on unhashed JS/CSS (also shadows `/socket.io/`)
   - Use revalidating cache headers; `location ^~ /socket.io/`
   - _Audit: medium, deployment_
