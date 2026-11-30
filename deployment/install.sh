@@ -7,7 +7,10 @@ set -e
 
 WEBCHESS_USER="webchess"
 WEBCHESS_HOME="/opt/webchess"
-CONFIG_BACKUP_DIR="/tmp/webchess_config_backup"
+# Set by backup_config to a fresh private directory (mktemp: mode 0700,
+# unpredictable name, so no other local user can pre-create or read it;
+# under /var/tmp so it survives a reboot if the install is interrupted)
+CONFIG_BACKUP_DIR=""
 CURRENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$CURRENT_DIR")"
 
@@ -57,7 +60,9 @@ fi
 backup_config() {
     if [[ -d "$WEBCHESS_HOME" ]]; then
         print_step "Backing up existing configuration..."
-        mkdir -p "$CONFIG_BACKUP_DIR"
+        CONFIG_BACKUP_DIR="$(mktemp -d /var/tmp/webchess-config.XXXXXXXX)"
+        # If the install fails from here on, say where the backup is
+        trap 'print_error "Installation failed. Your previous configuration is kept in $CONFIG_BACKUP_DIR"' ERR
         
         # Backup potential config files
         if [[ -f "$WEBCHESS_HOME/.env" ]]; then
@@ -80,7 +85,7 @@ backup_config() {
 
 # Function to restore configuration files
 restore_config() {
-    if [[ -d "$CONFIG_BACKUP_DIR" ]]; then
+    if [[ -n "$CONFIG_BACKUP_DIR" && -d "$CONFIG_BACKUP_DIR" ]]; then
         print_step "Restoring configuration files..."
         
         if [[ -f "$CONFIG_BACKUP_DIR/.env" ]]; then
@@ -106,6 +111,7 @@ restore_config() {
         
         # Clean up backup
         rm -rf "$CONFIG_BACKUP_DIR"
+        trap - ERR
     fi
 }
 
