@@ -1478,10 +1478,37 @@ class ChessGame {
       checkDetails: this.checkDetails,
       castlingRights: this.serializeCastlingRights(),
       enPassantTarget: this.enPassantTarget,
+      repetitionEnPassantTarget: this._enPassantTargetForRepetition(),
       halfMoveClock: this.halfMoveClock,
       fullMoveNumber: this.fullMoveNumber,
       moveHistory: this.moveHistory
     };
+  }
+
+  /**
+   * The en passant square as it counts for position identity (threefold
+   * repetition): the target only when the side to move can legally capture
+   * en passant, otherwise null. A double push with no pawn able to reply
+   * en passant does not create a different position.
+   * @returns {{row:number,col:number}|null}
+   * @private
+   */
+  _enPassantTargetForRepetition() {
+    const ep = this.enPassantTarget;
+    if (!ep) return null;
+    const color = this.currentTurn;
+    // Capturing pawns stand beside the double-pushed pawn
+    const pawnRow = color === 'white' ? ep.row + 1 : ep.row - 1;
+    if (pawnRow < 0 || pawnRow > 7) return null;
+    for (const col of [ep.col - 1, ep.col + 1]) {
+      if (col < 0 || col > 7) continue;
+      const piece = this.board[pawnRow][col];
+      if (piece && piece.type === 'pawn' && piece.color === color &&
+          this._isGeneratedMoveLegal({ row: pawnRow, col }, { row: ep.row, col: ep.col }, piece, null)) {
+        return ep;
+      }
+    }
+    return null;
   }
 
   /**

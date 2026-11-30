@@ -33,6 +33,22 @@ class GameStateManager {
    * @param {Object} enPassantTarget - En passant target square
    * @returns {string} Position string for comparison
    */
+  /**
+   * Position identity for repetition detection. Under FIDE rules two
+   * positions differ by their en passant square only if an en passant
+   * capture is actually possible, so the engine passes the square it
+   * considers capturable as `repetitionEnPassantTarget` (null when there is
+   * none); states without that field fall back to `enPassantTarget`.
+   * @param {Object} gameState - Board, turn, castling and en passant state
+   * @returns {string} FEN-like position key
+   */
+  getPositionKey(gameState) {
+    const enPassant = Object.prototype.hasOwnProperty.call(gameState, 'repetitionEnPassantTarget')
+      ? gameState.repetitionEnPassantTarget
+      : gameState.enPassantTarget;
+    return this.getFENPosition(gameState.board, gameState.currentTurn, gameState.castlingRights, enPassant);
+  }
+
   getFENPosition(board, currentTurn, castlingRights, enPassantTarget) {
     let fen = '';
 
@@ -320,7 +336,7 @@ class GameStateManager {
         halfMoveClock: gameState.halfMoveClock,
         fullMoveNumber: fullMoveNumber
       },
-      positionAfterMove: this.getFENPosition(gameState.board, gameState.currentTurn, gameState.castlingRights, gameState.enPassantTarget)
+      positionAfterMove: this.getPositionKey(gameState)
     };
     moveHistory.push(enhancedMove);
     this.gameMetadata.totalMoves++;
@@ -415,7 +431,7 @@ class GameStateManager {
     if (this.positionHistory.length === 0) {
       errors.push('Position history is empty');
     }
-    const currentPosition = this.getFENPosition(gameState.board, gameState.currentTurn, gameState.castlingRights, gameState.enPassantTarget);
+    const currentPosition = this.getPositionKey(gameState);
     const lastRecordedPosition = this.positionHistory[this.positionHistory.length - 1];
     if (currentPosition !== lastRecordedPosition) {
       warnings.push('Current position does not match last recorded position');
@@ -610,7 +626,7 @@ class GameStateManager {
     this.stateVersion++;
 
     // Track position if it's different
-    const newPosition = this.getFENPosition(newState.board, newState.currentTurn, newState.castlingRights, newState.enPassantTarget);
+    const newPosition = this.getPositionKey(newState);
     if (this.positionHistory.length === 0 || this.positionHistory[this.positionHistory.length - 1] !== newPosition) {
       this.addPositionToHistory(newPosition);
     }

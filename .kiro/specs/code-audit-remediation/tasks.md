@@ -140,7 +140,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Probe a real URL from a repo variable (or remove the workflow); drop `continue-on-error`
   - _Audit: medium, CI_
 
-- [ ] 22. Fix threefold repetition with a phantom en passant square
+- [x] 22. Fix threefold repetition with a phantom en passant square
   - `gameState.js:82-88` puts the en passant square in the position key even when no en passant capture is legal
   - Include it only when a legal en passant capture exists
   - Test: 1.e4 Nf6 2.Nf3 Ng8 3.Ng1 Nf6 4.Nf3 Ng8 5.Ng1 is a draw
