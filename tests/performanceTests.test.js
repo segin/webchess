@@ -1,9 +1,36 @@
 const ChessGame = require('../src/shared/chessGame');
+const v8 = require('v8');
+const vm = require('vm');
+
+// Heap readings mean something only after a full collection: otherwise
+// heapUsed includes whatever garbage the moves allocated and not yet
+// collected (tens of MB under coverage instrumentation), so the bounds below
+// would test GC timing rather than what the games retain. Jest does not run
+// with --expose-gc, so get gc() at runtime.
+v8.setFlagsFromString('--expose-gc');
+const collectGarbage = vm.runInNewContext('gc');
+const heapAfterGC = () => {
+  collectGarbage();
+  return process.memoryUsage().heapUsed;
+};
+
+// Random play, but the same games every run (mulberry32): with unseeded
+// randomness an early mate or check made move-count assertions fail now and then.
+let random;
+const seededRandom = seed => () => {
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+// The engine reports 'check' for a game in progress whose side to move is in check
+const inProgress = g => g.gameStatus === 'active' || g.gameStatus === 'check';
 
 describe('Performance Tests - Comprehensive Coverage', () => {
   let game;
 
   beforeEach(() => {
+    random = seededRandom(0x5eed);
     game = new ChessGame();
     
     // Suppress console output from error handler during performance testing
@@ -259,7 +286,7 @@ describe('Performance Tests - Comprehensive Coverage', () => {
 
   describe('Memory Usage Performance', () => {
     test('should not leak memory during long games', () => {
-      const initialMemory = process.memoryUsage().heapUsed;
+      const initialMemory = heapAfterGC();
       
       // Play a shorter sequence for CI/CD stability
       for (let gameNum = 0; gameNum < 5; gameNum++) {
@@ -270,20 +297,16 @@ describe('Performance Tests - Comprehensive Coverage', () => {
           const validMoves = testGame.getAllValidMoves(testGame.currentTurn);
           if (validMoves.length === 0) break;
           
-          const randomMove = validMoves[Math.floor(Math.random() * validMoves.length)];
+          const randomMove = validMoves[Math.floor(random() * validMoves.length)];
           const result = testGame.makeMove(randomMove);
           expect(result.success).toBe(true);
           
-          if (testGame.gameStatus !== 'active') break;
+          if (!inProgress(testGame)) break;
         }
       }
       
-      // Force garbage collection if available
-      if (global.gc) {
-        global.gc();
-      }
       
-      const finalMemory = process.memoryUsage().heapUsed;
+      const finalMemory = heapAfterGC();
       const memoryIncrease = finalMemory - initialMemory;
       
       // Realistic memory threshold: 100MB (accounts for Node.js overhead and test environment)
@@ -489,13 +512,13 @@ describe('Performance Tests - Comprehensive Coverage', () => {
       const maxMoves = 100;
       const performanceData = [];
       
-      for (let moveNum = 0; moveNum < maxMoves && game.gameStatus === 'active'; moveNum++) {
+      for (let moveNum = 0; moveNum < maxMoves && inProgress(game); moveNum++) {
         const startTime = process.hrtime.bigint();
         
         const validMoves = game.getAllValidMoves(game.currentTurn);
         if (validMoves.length === 0) break;
         
-        const randomMove = validMoves[Math.floor(Math.random() * validMoves.length)];
+        const randomMove = validMoves[Math.floor(random() * validMoves.length)];
         const result = game.makeMove(randomMove);
         expect(result.success).toBe(true);
         
@@ -521,15 +544,15 @@ describe('Performance Tests - Comprehensive Coverage', () => {
     });
 
     test('should handle move history growth efficiently', () => {
-      const initialMemory = process.memoryUsage().heapUsed;
+      const initialMemory = heapAfterGC();
       const movesToPlay = 50;
       let actualMoves = 0;
       
-      for (let i = 0; i < movesToPlay && game.gameStatus === 'active'; i++) {
+      for (let i = 0; i < movesToPlay && inProgress(game); i++) {
         const validMoves = game.getAllValidMoves(game.currentTurn);
         if (validMoves.length === 0) break;
         
-        const randomMove = validMoves[Math.floor(Math.random() * validMoves.length)];
+        const randomMove = validMoves[Math.floor(random() * validMoves.length)];
         const result = game.makeMove(randomMove);
         expect(result.success).toBe(true);
         actualMoves++;
@@ -538,7 +561,7 @@ describe('Performance Tests - Comprehensive Coverage', () => {
         expect(game.moveHistory.length).toBe(actualMoves);
       }
       
-      const finalMemory = process.memoryUsage().heapUsed;
+      const finalMemory = heapAfterGC();
       const memoryIncrease = finalMemory - initialMemory;
       
       // Memory growth should be reasonable for move history (adjusted for test environment)
@@ -550,11 +573,11 @@ describe('Performance Tests - Comprehensive Coverage', () => {
 
     test('should handle game state serialization for long games', () => {
       // Play a longer game to build up state
-      for (let i = 0; i < 30 && game.gameStatus === 'active'; i++) {
+      for (let i = 0; i < 30 && inProgress(game); i++) {
         const validMoves = game.getAllValidMoves(game.currentTurn);
         if (validMoves.length === 0) break;
         
-        const randomMove = validMoves[Math.floor(Math.random() * validMoves.length)];
+        const randomMove = validMoves[Math.floor(random() * validMoves.length)];
         const result = game.makeMove(randomMove);
         expect(result.success).toBe(true);
       }
@@ -583,7 +606,7 @@ describe('Performance Tests - Comprehensive Coverage', () => {
     });
 
     test('should handle memory cleanup after game completion', () => {
-      const initialMemory = process.memoryUsage().heapUsed;
+      const initialMemory = heapAfterGC();
       const games = [];
       
       // Create and play multiple short games
@@ -592,11 +615,11 @@ describe('Performance Tests - Comprehensive Coverage', () => {
         games.push(testGame);
         
         // Play a short game
-        for (let moveNum = 0; moveNum < 20 && testGame.gameStatus === 'active'; moveNum++) {
+        for (let moveNum = 0; moveNum < 20 && inProgress(testGame); moveNum++) {
           const validMoves = testGame.getAllValidMoves(testGame.currentTurn);
           if (validMoves.length === 0) break;
           
-          const randomMove = validMoves[Math.floor(Math.random() * validMoves.length)];
+          const randomMove = validMoves[Math.floor(random() * validMoves.length)];
           const result = testGame.makeMove(randomMove);
           expect(result.success).toBe(true);
         }
@@ -605,12 +628,8 @@ describe('Performance Tests - Comprehensive Coverage', () => {
       // Clear references to allow garbage collection
       games.length = 0;
       
-      // Force garbage collection if available
-      if (global.gc) {
-        global.gc();
-      }
       
-      const finalMemory = process.memoryUsage().heapUsed;
+      const finalMemory = heapAfterGC();
       const memoryIncrease = finalMemory - initialMemory;
       
       // Memory should not grow excessively
@@ -643,12 +662,12 @@ describe('Performance Tests - Comprehensive Coverage', () => {
         for (let moveNum = 0; moveNum < 8; moveNum++) {
           for (let gameIndex = 0; gameIndex < numGames; gameIndex++) {
             const game = games[gameIndex];
-            if (game.gameStatus !== 'active') continue;
+            if (!inProgress(game)) continue;
             
             const validMoves = game.getAllValidMoves(game.currentTurn);
             if (validMoves.length === 0) continue;
             
-            const randomMove = validMoves[Math.floor(Math.random() * validMoves.length)];
+            const randomMove = validMoves[Math.floor(random() * validMoves.length)];
             const result = game.makeMove(randomMove);
             expect(result.success).toBe(true);
           }
@@ -701,7 +720,7 @@ describe('Performance Tests - Comprehensive Coverage', () => {
     });
 
     test('should manage memory efficiently with concurrent games', () => {
-      const initialMemory = process.memoryUsage().heapUsed;
+      const initialMemory = heapAfterGC();
       const numGames = 20;
       const games = [];
       
@@ -715,13 +734,13 @@ describe('Performance Tests - Comprehensive Coverage', () => {
           const validMoves = game.getAllValidMoves(game.currentTurn);
           if (validMoves.length === 0) break;
           
-          const randomMove = validMoves[Math.floor(Math.random() * validMoves.length)];
+          const randomMove = validMoves[Math.floor(random() * validMoves.length)];
           const result = game.makeMove(randomMove);
           expect(result.success).toBe(true);
         }
       }
       
-      const peakMemory = process.memoryUsage().heapUsed;
+      const peakMemory = heapAfterGC(); // what the 20 live games retain
       const memoryIncrease = peakMemory - initialMemory;
       
       // Memory usage should be reasonable for concurrent games
@@ -729,9 +748,6 @@ describe('Performance Tests - Comprehensive Coverage', () => {
       
       // Cleanup
       games.length = 0;
-      if (global.gc) {
-        global.gc();
-      }
     });
 
     test('should handle resource contention gracefully', () => {
@@ -748,7 +764,7 @@ describe('Performance Tests - Comprehensive Coverage', () => {
             const validMoves = testGame.getAllValidMoves(testGame.currentTurn);
             if (validMoves.length === 0) break;
             
-            const randomMove = validMoves[Math.floor(Math.random() * validMoves.length)];
+            const randomMove = validMoves[Math.floor(random() * validMoves.length)];
             const result = testGame.makeMove(randomMove);
             expect(result.success).toBe(true);
           }
