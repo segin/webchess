@@ -17,6 +17,8 @@ class WebChessClient {
     this.aiMoveDelay = 1000; // 1 second delay for AI moves
     this.pendingPromotionMove = null;
     this.awaitingResume = false;
+    this.currentGameStatus = null; // 'waiting' | 'active' for the current multiplayer game
+    this.pendingResignGameId = null; // saved game to resign once a new join succeeds
 
     // Make this instance globally accessible for testing
     window.webChessClient = this;
@@ -113,13 +115,23 @@ class WebChessClient {
     if (!this.socket) return;
     this.socket.on('game-created', data => {
       this.currentGameId = data.gameId;
+      this.currentGameStatus = 'waiting';
       this.playerColor = 'white';
       this.isPracticeMode = false;
       this.saveSessionToStorage();
       this.showHostScreen(data.gameId);
     });
     this.socket.on('game-joined', data => {
+      // A join started while another game was saved: that game is only
+      // resigned now that the new join has succeeded
+      const previousGameId = this.pendingResignGameId;
+      this.pendingResignGameId = null;
+      if (previousGameId && previousGameId !== data.gameId) {
+        if (this.socket) this.socket.emit('resign', { gameId: previousGameId });
+        this.clearGameSession();
+      }
       this.currentGameId = data.gameId;
+      this.currentGameStatus = 'active';
       if (data.color) this.playerColor = data.color;
       this.isPracticeMode = false;
       this.saveSessionToStorage();
@@ -147,6 +159,7 @@ class WebChessClient {
     });
     this.socket.on('game-start', data => {
       if (!this.isCurrentGameEvent(data)) return;
+      this.currentGameStatus = 'active';
       this.gameState = this.normalizeGameState(data.gameState);
       this.showGameScreen();
       this.updateGameBoard();
@@ -173,6 +186,8 @@ class WebChessClient {
       this.clearGameSession();
     });
     this.socket.on('join-error', data => {
+      // The saved game (if any) stays untouched when a join fails
+      this.pendingResignGameId = null;
       this.showJoinError(data.message);
     });
     this.socket.on('host-error', data => {
@@ -241,6 +256,7 @@ class WebChessClient {
 
       // Session is valid: resync local state from the server
       if (data.gameId) this.currentGameId = data.gameId;
+      if (data.gameStatus) this.currentGameStatus = data.gameStatus;
       if (data.color) this.playerColor = data.color;
       if (data.gameState) this.gameState = this.normalizeGameState(data.gameState);
       this.isPracticeMode = false;
@@ -408,6 +424,7 @@ class WebChessClient {
 
   clearGameSession() {
     this.currentGameId = null;
+    this.currentGameStatus = null;
     this.playerColor = null;
     this.gameState = null;
     this.isPracticeMode = false;
@@ -424,7 +441,19 @@ class WebChessClient {
 
   // --- Menus / game setup ---
 
+  // Starting another game ends the saved multiplayer game. Ask first when
+  // it has an opponent; cancelling an unjoined hosted game needs no prompt.
+  // An unknown status (e.g. right after a reload) counts as in progress.
+  confirmEndingCurrentGame() {
+    if (!this.currentGameId || this.isPracticeMode || this.currentGameStatus === 'waiting') {
+      return true;
+    }
+    return confirm(`You have a game in progress (${this.currentGameId}). ` +
+      'Starting another game will resign it. Continue?');
+  }
+
   hostGame() {
+    if (!this.confirmEndingCurrentGame()) return;
     this.resignFromPreviousGame();
     if (!this.socket) return;
     this.socket.emit('host-game');
@@ -442,7 +471,13 @@ class WebChessClient {
   joinGame() {
     const gameId = document.getElementById('game-id-input').value.trim().toUpperCase();
     if (gameId.length === 6) {
-      this.resignFromPreviousGame();
+      const savedGameId = !this.isPracticeMode ? this.currentGameId : null;
+      // Joining the saved game itself is a rejoin, not a reason to resign it
+      if (savedGameId && savedGameId !== gameId) {
+        if (!this.confirmEndingCurrentGame()) return;
+        // Resign only once the new join succeeds (see game-joined)
+        this.pendingResignGameId = savedGameId;
+      }
       if (this.socket) this.socket.emit('join-game', {
         gameId
       });
@@ -452,6 +487,7 @@ class WebChessClient {
   }
 
   startPracticeGame() {
+    if (!this.confirmEndingCurrentGame()) return;
     // Abandon any previous multiplayer session and AI workers
     this.resignFromPreviousGame();
     this.terminateAIWorkers();

@@ -59,9 +59,10 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Test: a late `game-end` for a previous game leaves the practice game running
   - _Audit: high, client_
 
-- [ ] 8. Don't silently resign the saved active game
+- [x] 8. Don't silently resign the saved active game
   - `script.js:369-377,423-433`: Host, Join and Practice resign the saved active game without confirmation; Join resigns before the new ID is validated
   - Confirm before abandoning an active game; on Join, resign only after the new join succeeds
+  - Also: typing your own saved game's ID now rejoins it (it used to resign it, then fail to join)
   - Test: a failed join leaves the saved game untouched
   - _Audit: high, client_
 
