@@ -14,7 +14,9 @@ describe('HTTP hardening', () => {
     ({ app, io } = require('../src/server/index.js'));
   });
 
-  afterAll(done => io.close(() => done()));
+  afterAll(done => {
+    io.close(() => done());
+  });
 
   test('does not advertise the framework', async () => {
     const res = await request(app).get('/');

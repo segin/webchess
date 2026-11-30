@@ -1,6 +1,7 @@
 // Mock dependencies
 jest.mock('express', () => {
   const mockApp = {
+    disable: jest.fn(),
     use: jest.fn(),
     get: jest.fn(),
     static: jest.fn(() => 'static_middleware'),

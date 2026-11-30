@@ -1,3 +1,4 @@
+/* global WebChessClient */
 // Starts the WebChess client once its scripts have loaded and reveals the
 // main menu. Kept out of index.html so the Content-Security-Policy can
 // forbid inline scripts. (Caching needs no busting: the server sends
