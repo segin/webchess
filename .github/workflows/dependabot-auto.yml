@@ -72,8 +72,23 @@ jobs:
       # disabled and main has no required checks, so --auto cannot queue and
       # would have nothing to wait on. The test job is the gate - this job
       # only runs if it passed.
+      # Dependabot opens its PRs together, so another one often merges while
+      # this job runs and GitHub refuses with "Base branch was modified":
+      # retry that a few times; fail on anything else.
       run: |
-        gh pr merge --squash --delete-branch "$PR_URL"
+        for attempt in 1 2 3 4 5; do
+          if output=$(gh pr merge --squash --delete-branch "$PR_URL" 2>&1); then
+            echo "$output"
+            exit 0
+          fi
+          echo "$output"
+          if ! grep -q 'Base branch was modified' <<< "$output"; then
+            exit 1
+          fi
+          echo "Base branch moved; retrying (attempt $attempt)"
+          sleep $((attempt * 10))
+        done
+        exit 1
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         PR_URL: ${{ github.event.pull_request.html_url }}
