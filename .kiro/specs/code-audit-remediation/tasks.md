@@ -193,7 +193,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [x] 44. Show "You resigned." to the resigning player (clear session in the `game-end` handler) (`script.js:1322-1333,696-700`) — done with task 6
 - [x] 45. Resuming a hosted game nobody joined shows the host screen (`script.js:223-242`)
 - [x] 46. Report blocked storage / unreachable server: separate storage `try`, `connect_error` handler, "connecting" initial state (`script.js:29-45,173-178`)
-- [ ] 47. Fix or remove dead error-handler code (`errorHandler.js:518-526,559-563`; unused `showCheckmateNotification`)
+- [x] 47. Fix or remove dead error-handler code (`errorHandler.js:518-526,559-563`; unused `showCheckmateNotification`)
 - [ ] 48. `install.sh`: replace the fixed `/tmp/webchess_config_backup` with `mktemp -d` (`install.sh:10,57-107`)
 - [ ] 49. `setup-nginx.sh`: remove the new config when `nginx -t` fails; validate `-d`/`-s` input (`setup-nginx.sh:104-127`)
 - [ ] 50. `install.sh --docker`: start the production compose profile (`install.sh:47-51`)

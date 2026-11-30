@@ -725,3 +725,33 @@ describe('ChessErrorHandler', () => {
     });
   });
 });
+
+describe('error responses from createError', () => {
+  const ChessErrorHandler = require('../src/shared/errorHandler');
+  const handler = new ChessErrorHandler();
+
+  test('pass validateErrorResponse', () => {
+    for (const code of ['NO_PIECE', 'WRONG_TURN', 'SYSTEM_ERROR', 'SOMETHING_UNKNOWN']) {
+      expect(handler.validateErrorResponse(handler.createError(code))).toBe(true);
+    }
+  });
+
+  test('carry the category, severity and suggestions for their code', () => {
+    const error = handler.createError('NO_PIECE');
+    expect(error).toMatchObject({ category: 'PIECE', severity: 'HIGH', recoverable: false });
+    expect(error.suggestions.length).toBeGreaterThan(0);
+    expect(error.errors).toEqual([error.message]);
+  });
+
+  test('are logged at their severity', () => {
+    const spies = ['error', 'warn', 'log'].map(level => jest.spyOn(console, level).mockImplementation(() => {}));
+    try {
+      handler.logError(handler.createError('SYSTEM_ERROR')); // CRITICAL
+      handler.logError(handler.createError('NO_PIECE')); // HIGH
+      expect(console.error).toHaveBeenCalledWith('CRITICAL ERROR:', expect.objectContaining({ errorCode: 'SYSTEM_ERROR' }));
+      expect(console.warn).toHaveBeenCalledWith('HIGH SEVERITY ERROR:', 'NO_PIECE', expect.any(String));
+    } finally {
+      spies.forEach(spy => spy.mockRestore());
+    }
+  });
+});

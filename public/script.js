@@ -1750,47 +1750,6 @@ class WebChessClient {
     }
   }
 
-  showCheckmateNotification(winner, loser) {
-    // Show simple pop-up notification for checkmate
-    try {
-      const message = document.createElement('div');
-      message.style.cssText = `
-        position: fixed;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        background: #d32f2f;
-        color: white;
-        padding: 20px 30px;
-        border-radius: 10px;
-        z-index: 10000;
-        font-weight: bold;
-        font-size: 1.4rem;
-        text-align: center;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
-        border: 3px solid #b71c1c;
-      `;
-      message.innerHTML = `
-        <div style="margin-bottom: 10px;">CHECKMATE!</div>
-        <div style="font-size: 1rem;">${winner.toUpperCase()} WINS!</div>
-      `;
-      document.body.appendChild(message);
-      setTimeout(() => {
-        try {
-          if (document.body.contains(message)) {
-            document.body.removeChild(message);
-          }
-        } catch (error) {
-          // Silently handle removal errors
-          console.warn('Error removing checkmate notification:', error);
-        }
-      }, 5000);
-    } catch (error) {
-      // Silently handle DOM errors
-      console.warn('Error showing checkmate notification:', error);
-    }
-  }
-
   // --- Chat ---
 
   sendChatMessage() {

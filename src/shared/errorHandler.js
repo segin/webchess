@@ -197,11 +197,18 @@ class ChessErrorHandler {
     // Update statistics
     this.updateErrorStats(errorCode, errorInfo.category);
 
+    // The full response shape that logError and validateErrorResponse
+    // expect, filled in from this handler's own tables
     const errorResponse = {
       success: false,
       isValid: false,
       message: message,
       errorCode: errorCode,
+      category: errorInfo.category,
+      severity: errorInfo.severity,
+      recoverable: errorInfo.recoverable,
+      errors: [message],
+      suggestions: [...(this.recoverySuggestions[errorCode] || [])],
       details: details
     };
 
