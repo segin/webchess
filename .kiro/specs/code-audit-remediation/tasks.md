@@ -129,7 +129,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Install as `root:root` 0755/0644; drop `ReadWritePaths`
   - _Audit: medium, deployment_
 
-- [ ] 20. Fix the release workflow
+- [x] 20. Fix the release workflow
   - `release.yml:108-150` docker job lacks `needs: create-release`; any `v*` tag publishes
   - `release.yml:40-48` copies docs from moved paths and omits `package-lock.json`
   - Add `needs:`, verify the tag is on main, copy from `docs/`, use `npm ci --omit=dev`
@@ -197,7 +197,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [ ] 48. `install.sh`: replace the fixed `/tmp/webchess_config_backup` with `mktemp -d` (`install.sh:10,57-107`)
 - [ ] 49. `setup-nginx.sh`: remove the new config when `nginx -t` fails; validate `-d`/`-s` input (`setup-nginx.sh:104-127`)
 - [ ] 50. `install.sh --docker`: start the production compose profile (`install.sh:47-51`)
-- [ ] 51. `release.yml`: pass `github.ref_name` through `env:` instead of inline `${{ }}` (`release.yml:52-105`)
+- [x] 51. `release.yml`: pass `github.ref_name` through `env:` instead of inline `${{ }}` (`release.yml:52-105`) — done with task 20
 - [ ] 52. systemd unit hardening (`CapabilityBoundingSet=`, `PrivateDevices`, `ProtectKernel*`, `RestrictAddressFamilies`, `SystemCallFilter=@system-service`, ...)
 - [ ] 53. Pin GitHub Actions to commit SHAs
 - [ ] 54. Skip the Trivy SARIF upload when the pushed branch no longer exists (Dependabot auto-merge race)
