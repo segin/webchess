@@ -198,6 +198,13 @@ describe('server game scoping and leave-game', () => {
     expect(io.sockets.adapter.rooms.get(gameId)).toBeUndefined();
   });
 
+  test('a rejoin reports the session status', async () => {
+    const { guest, gameId } = await startGame();
+    guest.emit('join-game', { gameId });
+    const joined = await guest.waitFor('game-joined', { predicate: d => d.gameState !== undefined });
+    expect(joined.gameStatus).toBe('active');
+  });
+
   test('leave-game from a non-member is ignored', async () => {
     const { host, gameId } = await startGame();
     const outsider = await connect({});

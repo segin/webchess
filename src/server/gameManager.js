@@ -170,8 +170,9 @@ class GameManager {
     }
     const normalizedId = gameId.toUpperCase();
     const game = this.games.get(normalizedId);
-    // Returning players resume their seat instead of being rejected
-    if (game && game.guest === playerId) {
+    // Returning players resume their seat instead of being rejected - but
+    // only while the game is in progress (a finished game cannot be rejoined)
+    if (game && game.guest === playerId && game.status === 'active') {
       return {
         success: true,
         color: 'black',

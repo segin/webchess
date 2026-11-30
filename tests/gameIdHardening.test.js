@@ -84,6 +84,22 @@ describe('game ID hardening', () => {
       expect(gm.joinGame(first, 'collector')).toMatchObject({ success: true, rejoined: true });
     });
 
+    test('a finished game cannot be rejoined by either player', () => {
+      const gameId = gm.createGame('host');
+      gm.joinGame(gameId, 'guest');
+      gm.resignGame(gameId, 'host');
+      expect(gm.getGame(gameId).status).toBe('resigned');
+      expect(gm.joinGame(gameId, 'guest')).toEqual({ success: false, message: JOIN_UNAVAILABLE });
+      expect(gm.joinGame(gameId, 'host').success).toBe(false);
+    });
+
+    test('an active game can still be rejoined', () => {
+      const gameId = gm.createGame('host');
+      gm.joinGame(gameId, 'guest');
+      expect(gm.joinGame(gameId, 'guest')).toMatchObject({ success: true, rejoined: true, color: 'black' });
+      expect(gm.joinGame(gameId, 'host')).toMatchObject({ success: true, rejoined: true, color: 'white' });
+    });
+
     test('finished games free their guest seat', () => {
       const [first] = fillGuestSeats('collector');
       gm.resignGame(first, 'collector');

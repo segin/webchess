@@ -246,6 +246,7 @@ io.on('connection', (socket) => {
         socket.emit('game-joined', {
           gameId,
           color: result.color,
+          gameStatus: gameManager.getGame(gameId).status,
           gameState: gameManager.getGameState(gameId)
         });
         announceReturn(gameId, result.color);

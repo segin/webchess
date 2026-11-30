@@ -136,7 +136,7 @@ class WebChessClient {
         this.clearGameSession();
       }
       this.currentGameId = data.gameId;
-      this.currentGameStatus = 'active';
+      this.currentGameStatus = data.gameStatus || 'active';
       if (data.color) this.playerColor = data.color;
       this.isPracticeMode = false;
       this.saveSessionToStorage();
