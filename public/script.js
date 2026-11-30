@@ -21,6 +21,8 @@ class WebChessClient {
     this.aiRequest = null; // outstanding AI move request: { id, fen }
     this.aiRequestCounter = 0;
     this.aiSuspended = false; // practice game left for the menu: AI stays quiet until resumed
+    this.aiRetriedFen = null; // position whose AI request was already retried after a failure
+    this.aiFailed = false; // AI gave up on the current position; Resume retries
     this.pendingResignGameId = null; // saved game to resign once a new join succeeds
 
     // Make this instance globally accessible for testing
@@ -440,6 +442,8 @@ class WebChessClient {
     this.pendingPromotionMove = null;
     this.aiRequest = null;
     this.aiSuspended = false;
+    this.aiRetriedFen = null;
+    this.aiFailed = false;
     this.terminateAIWorkers();
     this.clearSessionStorage();
     this.updateResumeButton();
@@ -546,26 +550,10 @@ class WebChessClient {
     }
 
     // Spin up a Web Worker per AI side
-    if (this.players.white.type === 'ai') {
-      this.whiteAIWorker = new Worker('aiWorker.js');
-      this.whiteAIWorker.postMessage({
-        type: 'INIT',
-        data: {
-          difficulty: this.players.white.difficulty
-        }
-      });
-      this.whiteAIWorker.onmessage = this.handleAIWorkerMessage.bind(this);
-    }
-    if (this.players.black.type === 'ai') {
-      this.blackAIWorker = new Worker('aiWorker.js');
-      this.blackAIWorker.postMessage({
-        type: 'INIT',
-        data: {
-          difficulty: this.players.black.difficulty
-        }
-      });
-      this.blackAIWorker.onmessage = this.handleAIWorkerMessage.bind(this);
-    }
+    this.aiRetriedFen = null;
+    this.aiFailed = false;
+    if (this.players.white.type === 'ai') this.createAIWorker('white');
+    if (this.players.black.type === 'ai') this.createAIWorker('black');
     this.chess = new ChessGame();
     this.gameState = this.normalizeGameState(this.chess.getGameState());
     this.selectedSquare = null;
@@ -590,6 +578,12 @@ class WebChessClient {
     } = e.data;
     if (type === 'ERROR') {
       console.error('AI Worker Error:', error);
+      // A failure for the outstanding request, or one the worker could not
+      // attribute to a request (its global error handler)
+      const requestId = e.data.requestId;
+      if (this.aiRequest && (requestId === undefined || requestId === this.aiRequest.id)) {
+        this.handleAIWorkerFailure(error);
+      }
       return;
     }
     if (type === 'MOVE_CALCULATED') {
@@ -598,13 +592,80 @@ class WebChessClient {
       // computed from, may move: duplicates and stale replies are dropped
       const request = this.aiRequest;
       if (!request || !data || data.requestId !== request.id) return;
-      this.aiRequest = null;
-      if (this.currentPracticeFen() !== request.fen) return;
-      const move = data.move;
-      if (move) {
-        // makeMove applies the move and schedules the next AI move if needed
-        this.makeMove(move.from, move.to, move.promotion || null);
+      if (this.currentPracticeFen() !== request.fen) {
+        this.aiRequest = null;
+        return;
       }
+      const move = data.move;
+      if (!move) {
+        // The game is still in progress, so there is a legal move to find
+        this.handleAIWorkerFailure('no move returned');
+        return;
+      }
+      this.aiRequest = null;
+      this.aiRetriedFen = null;
+      this.setAIFailed(false);
+      // makeMove applies the move and schedules the next AI move if needed
+      this.makeMove(move.from, move.to, move.promotion || null);
+    }
+  }
+
+  createAIWorker(color) {
+    const worker = new Worker('aiWorker.js');
+    worker.postMessage({
+      type: 'INIT',
+      data: {
+        difficulty: this.players[color].difficulty
+      }
+    });
+    worker.onmessage = this.handleAIWorkerMessage.bind(this);
+    // Script load failures and uncaught errors surface here, not as messages
+    worker.onerror = event => {
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      if (this[`${color}AIWorker`] === worker && this.aiRequest) {
+        this.handleAIWorkerFailure((event && event.message) || 'worker error');
+      }
+    };
+    this[`${color}AIWorker`] = worker;
+    return worker;
+  }
+
+  // The AI could not produce a move. Restart its worker and retry once;
+  // if that fails too, pause and let the player retry with Resume.
+  handleAIWorkerFailure(reason) {
+    if (!this.isPracticeMode || !this.isPracticeGameInProgress()) return;
+    console.error('AI failed to move:', reason);
+    const fen = this.currentPracticeFen();
+    const color = this.chess.currentTurn;
+    this.aiRequest = null;
+    const worker = this[`${color}AIWorker`];
+    if (worker) worker.terminate();
+    this.createAIWorker(color);
+    if (this.aiRetriedFen !== fen) {
+      this.aiRetriedFen = fen;
+      this.makeAIMove(true);
+      return;
+    }
+    this.aiPaused = true;
+    const btn = document.getElementById('pause-ai-btn');
+    if (btn) {
+      btn.textContent = 'Resume';
+      btn.setAttribute('aria-pressed', 'true');
+    }
+    this.setAIFailed(true);
+    this.showStatusMessage('The computer player could not move. Press Resume to try again.', '#ff4444');
+  }
+
+  // While the AI has given up, its controls are shown in every practice
+  // mode so Resume is available as the retry
+  setAIFailed(failed) {
+    this.aiFailed = failed;
+    const aiControls = document.getElementById('ai-controls');
+    if (!aiControls) return;
+    if (failed || (this.isPracticeMode && this.practiceMode === 'ai-vs-ai')) {
+      aiControls.classList.remove('hidden');
+    } else {
+      aiControls.classList.add('hidden');
     }
   }
 
@@ -864,7 +925,7 @@ class WebChessClient {
 
     // Show/hide AI controls
     const aiControls = document.getElementById('ai-controls');
-    if (this.isPracticeMode && this.practiceMode === 'ai-vs-ai') {
+    if (this.isPracticeMode && (this.practiceMode === 'ai-vs-ai' || this.aiFailed)) {
       aiControls.classList.remove('hidden');
     } else {
       aiControls.classList.add('hidden');

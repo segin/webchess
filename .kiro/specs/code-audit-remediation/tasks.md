@@ -165,7 +165,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - `script.js:1336-1343,616-619`: AI-vs-AI keeps playing in the background; its popups appear on other screens
   - _Audit: medium, client_
 
-- [ ] 27. Surface AI worker failures
+- [x] 27. Surface AI worker failures
   - `script.js:485-504,527-538`: no `onerror`; `ERROR` replies and null moves only go to the console
   - _Audit: medium/low, client_
 

@@ -173,3 +173,73 @@ describe('leaving a practice game', () => {
     expect(client.chess.moveHistory).toHaveLength(1);
   });
 });
+
+describe('AI worker failures', () => {
+  let harness;
+  let client;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    harness = createClient();
+    ({ client } = harness);
+    harness.document.getElementById('whitePlayerType').value = 'human';
+    const black = harness.document.getElementById('blackPlayerType');
+    black.value = [...black.options].map(o => o.value).find(v => v.startsWith('ai-'));
+    client.startPracticeGame(); // human (white) vs AI (black)
+    client.makeMove(sq('e2'), sq('e4'));
+    jest.advanceTimersByTime(2000); // black's request
+  });
+
+  afterEach(() => {
+    harness.close();
+    jest.useRealTimers();
+  });
+
+  const black = () => client.blackAIWorker;
+  const lastRequest = w => w.messages.filter(m => m.type === 'CALCULATE_MOVE').slice(-1)[0];
+  const isVisible = id => !harness.document.getElementById(id).classList.contains('hidden');
+  const fail = w => w.reply({ type: 'ERROR', error: 'boom', requestId: lastRequest(w).data.requestId });
+
+  test('a failed request restarts the worker and retries once by itself', () => {
+    const first = black();
+    fail(first);
+    expect(first.terminated).toBe(true);
+    expect(black()).not.toBe(first);
+    expect(black().messages.map(m => m.type)).toEqual(['INIT', 'CALCULATE_MOVE']);
+    expect(harness.document.body.textContent).not.toMatch(/could not move/);
+  });
+
+  test('a crashed worker (onerror) is handled the same way', () => {
+    const first = black();
+    first.onerror({ message: 'Script error', preventDefault() {} });
+    expect(black()).not.toBe(first);
+    expect(lastRequest(black())).toBeDefined();
+  });
+
+  test('a missing move counts as a failure', () => {
+    const first = black();
+    first.reply({ type: 'MOVE_CALCULATED', data: { move: null, requestId: lastRequest(first).data.requestId } });
+    expect(black()).not.toBe(first);
+  });
+
+  test('an error for an old request is ignored', () => {
+    const first = black();
+    first.reply({ type: 'ERROR', error: 'late', requestId: 999 });
+    expect(black()).toBe(first);
+  });
+
+  test('if the retry fails too, the player is told and Resume retries', () => {
+    fail(black());
+    fail(black());
+    expect(harness.document.body.textContent).toMatch(/could not move/);
+    expect(isVisible('ai-controls')).toBe(true);
+    expect(harness.document.getElementById('pause-ai-btn').textContent).toBe('Resume');
+
+    client.toggleAIPause(); // Resume
+    const request = lastRequest(black());
+    expect(request).toBeDefined();
+    black().reply({ type: 'MOVE_CALCULATED', data: { move: { from: sq('e7'), to: sq('e5') }, requestId: request.data.requestId } });
+    expect(client.chess.moveHistory).toHaveLength(2);
+    expect(isVisible('ai-controls')).toBe(false); // human vs AI: controls hidden again
+  });
+});
