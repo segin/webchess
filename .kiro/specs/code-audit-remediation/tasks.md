@@ -66,7 +66,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Test: a failed join leaves the saved game untouched
   - _Audit: high, client_
 
-- [ ] 9. Split the Dependabot auto-merge workflow by privilege
+- [x] 9. Split the Dependabot auto-merge workflow by privilege
   - `.github/workflows/dependabot-auto.yml:14-36`: job holds `contents: write`, checkout persists the token in `.git/config`, then runs `npm ci` / `npm test` (dependency code)
   - Read-only test job with `persist-credentials: false`; separate merge job (`needs:` test) with write permissions and no checkout
   - Tighten `if:` to the PR author and same-repo head (`github.event.pull_request.user.login`, `head.repo.full_name`)
