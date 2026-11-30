@@ -76,6 +76,24 @@ if [ -z "$DOMAIN" ]; then
     exit 1
 fi
 
+# Validate input before it reaches sed, nginx or the filesystem
+if [[ ! "$DOMAIN" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]]; then
+    print_error "Invalid domain: $DOMAIN"
+    exit 1
+fi
+if [[ ! "$SUBDOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]]; then
+    print_error "Invalid subdomain: $SUBDOMAIN"
+    exit 1
+fi
+if [[ ! "$CONFIG_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+    print_error "Invalid config name: $CONFIG_NAME (letters, digits, '.', '_' and '-' only)"
+    exit 1
+fi
+if [[ -n "$EMAIL" && ! "$EMAIL" =~ ^[^@[:space:]]+@[^@[:space:]]+$ ]]; then
+    print_error "Invalid email: $EMAIL"
+    exit 1
+fi
+
 # Check if running as root
 if [[ $EUID -ne 0 ]]; then
    print_error "This script must be run as root or with sudo"
@@ -110,6 +128,13 @@ if [ -f "$CONFIG_FILE" ]; then
     fi
 fi
 
+# Keep any existing config so a failed test can put it back
+PREVIOUS_CONFIG=""
+if [ -f "$CONFIG_FILE" ]; then
+    PREVIOUS_CONFIG="$(mktemp)"
+    cp -p "$CONFIG_FILE" "$PREVIOUS_CONFIG"
+fi
+
 # Create nginx configuration from template
 print_step "Creating nginx configuration..."
 cp /opt/webchess/deployment/nginx-subdomain.conf "$CONFIG_FILE"
@@ -121,19 +146,31 @@ print_success "Configuration created: $CONFIG_FILE"
 
 # Enable the site
 print_step "Enabling site..."
+CREATED_LINK=0
 if [ -L "${SITES_ENABLED}/${CONFIG_NAME}" ]; then
     print_warning "Site already enabled"
 else
     ln -s "$CONFIG_FILE" "${SITES_ENABLED}/"
+    CREATED_LINK=1
     print_success "Site enabled"
 fi
 
-# Test nginx configuration
+# Test nginx configuration. On failure undo our changes: an invalid config
+# left enabled would make the next reload or reboot fail for every site.
 print_step "Testing nginx configuration..."
 if nginx -t; then
     print_success "nginx configuration is valid"
+    [ -n "$PREVIOUS_CONFIG" ] && rm -f "$PREVIOUS_CONFIG"
 else
-    print_error "nginx configuration test failed"
+    print_error "nginx configuration test failed; reverting the changes"
+    if [ "$CREATED_LINK" -eq 1 ]; then
+        rm -f "${SITES_ENABLED:?}/${CONFIG_NAME}"
+    fi
+    if [ -n "$PREVIOUS_CONFIG" ]; then
+        mv "$PREVIOUS_CONFIG" "$CONFIG_FILE"
+    else
+        rm -f "$CONFIG_FILE"
+    fi
     exit 1
 fi
 
