@@ -99,7 +99,7 @@ describe('server game scoping and leave-game', () => {
     gameManager.settings.disconnectGracePeriod = 100;
     const { host, guest, gameId } = await startGame();
     guest.emit('leave-game', { gameId });
-    const end = await host.waitFor('game-end', { timeout: 2000 });
+    const end = await host.waitFor('game-end');
     expect(end).toEqual({ gameId, status: 'abandoned', winner: 'white' });
     expect(gameManager.getGame(gameId)).toBeFalsy();
   });
@@ -150,6 +150,7 @@ describe('server game scoping and leave-game', () => {
     test('validating a session that never dropped does not notify the opponent', async () => {
       const { host, guest, gameId } = await startGame();
       for (let i = 0; i < 20; i++) guest.emit('validate-session', { gameId });
+      await guest.waitFor('session-validation');
       await settle();
       expect(host.events.filter(e => e.name === 'opponent-reconnected')).toHaveLength(0);
       // ...and the queries themselves are rate limited
@@ -166,13 +167,15 @@ describe('server game scoping and leave-game', () => {
       back.emit('validate-session', { gameId });
       back.emit('validate-session', { gameId });
       expect((await back.waitFor('session-validation')).valid).toBe(true);
-      await settle();
+      await host.waitFor('opponent-reconnected');
+      await settle(); // room for a (wrong) second notice to arrive
       expect(host.events.filter(e => e.name === 'opponent-reconnected')).toHaveLength(1);
     });
 
     test('chat history requests are rate limited', async () => {
       const { guest, gameId } = await startGame();
       for (let i = 0; i < 20; i++) guest.emit('get-chat-history', { gameId });
+      await guest.waitFor('chat-history');
       await settle();
       const replies = guest.events.filter(e => e.name === 'chat-history').length;
       expect(replies).toBeGreaterThan(0);

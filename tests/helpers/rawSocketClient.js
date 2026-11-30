@@ -72,7 +72,10 @@ class RawSocketClient {
   }
 
   /** Resolve with the first received event named `name` (optionally matching `predicate`). */
-  waitFor(name, { timeout = 2000, predicate = () => true } = {}) {
+  // Positive waits resolve as soon as the event arrives, so the default
+  // timeout is generous enough for a heavily loaded CI runner; tests that
+  // expect an event NOT to arrive pass a short timeout explicitly.
+  waitFor(name, { timeout = 10000, predicate = () => true } = {}) {
     return new Promise((resolve, reject) => {
       const check = () => {
         const found = this.events.find(e => e.name === name && predicate(e.data));
