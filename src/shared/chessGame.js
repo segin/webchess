@@ -3241,37 +3241,30 @@ class ChessGame {
     const captureLeft = { row: from.row + direction, col: from.col - 1 };
     const captureRight = { row: from.row + direction, col: from.col + 1 };
 
-    if (this.isValidSquare(captureLeft)) {
-      const target = this.board[captureLeft.row][captureLeft.col];
-      // Include if it's an enemy piece or en passant target
-      // Note: We don't check en passant logic here fully, just geometric + occupancy
-      // En passant target is empty but valid, so we include if empty (potentially en passant)
-      // Wait, en passant target is a square. If board is empty, it might be en passant.
-      // But standard diagonal move requires capture.
-      // If we are strict: only add if enemy or en passant match.
-      // But generatePossibleMoves is "potential", validateMove does the rest.
-      // However, to optimize, we should check occupancy.
-      if (target && target.color !== piece.color) {
-        moves.push(captureLeft);
-      } else if (this.enPassantTarget &&
-                 captureLeft.row === this.enPassantTarget.row &&
-                 captureLeft.col === this.enPassantTarget.col) {
-        moves.push(captureLeft);
-      }
-    }
-
-    if (this.isValidSquare(captureRight)) {
-      const target = this.board[captureRight.row][captureRight.col];
-      if (target && target.color !== piece.color) {
-        moves.push(captureRight);
-      } else if (this.enPassantTarget &&
-                 captureRight.row === this.enPassantTarget.row &&
-                 captureRight.col === this.enPassantTarget.col) {
-        moves.push(captureRight);
+    // Diagonal moves: captures of an enemy piece, or en passant
+    for (const capture of [captureLeft, captureRight]) {
+      if (!this.isValidSquare(capture)) continue;
+      const target = this.board[capture.row][capture.col];
+      if (target ? target.color !== piece.color : this._canCaptureEnPassant(from, capture, piece)) {
+        moves.push(capture);
       }
     }
 
     return moves;
+  }
+
+  /**
+   * Whether the pawn on `from` may capture en passant onto `to`: `to` is
+   * the en passant square and the enemy pawn that just double-pushed
+   * stands beside it. (Without the second check, pawns of the side not to
+   * move "captured" onto the square, e.g. d2-e3 right after 1.e4.)
+   * @private
+   */
+  _canCaptureEnPassant(from, to, piece) {
+    const ep = this.enPassantTarget;
+    if (!ep || to.row !== ep.row || to.col !== ep.col) return false;
+    const victim = this.board[from.row][to.col];
+    return !!victim && victim.type === 'pawn' && victim.color !== piece.color;
   }
 
   /**
