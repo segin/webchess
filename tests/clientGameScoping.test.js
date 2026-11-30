@@ -109,6 +109,13 @@ describe('client game event scoping', () => {
     });
   });
 
+  test('an expired game shows why it ended', () => {
+    joinAsBlack(GAME_1);
+    socket.serverEmit('game-end', { gameId: GAME_1, status: 'expired', winner: null });
+    expect(harness.document.getElementById('game-end-title').textContent).toBe('Game Closed');
+    expect(harness.document.getElementById('game-end-message').textContent).toMatch(/without any moves/);
+  });
+
   test('the resigning player is told they resigned', () => {
     joinAsBlack(GAME_1);
     client.resignGame();

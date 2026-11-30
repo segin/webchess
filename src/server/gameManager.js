@@ -46,6 +46,9 @@ class GameManager {
     // Optional hook set by the server: called with (gameId) once a game is
     // removed, so its connections can be taken out of the game's room.
     this.onGameDeleted = null;
+    // Optional hook set by the server: called with (gameId) just before an
+    // unfinished game is removed for inactivity, so its players are told.
+    this.onGameExpired = null;
   }
   addConnection(playerId) {
     const count = this.playerConnections.get(playerId) || 0;
@@ -1013,6 +1016,10 @@ class GameManager {
         continue;
       }
       if (now - game.lastActivity > maxAge) {
+        if ((game.status === 'active' || game.status === 'waiting') &&
+            typeof this.onGameExpired === 'function') {
+          this.onGameExpired(gameId);
+        }
         this.removeGame(gameId);
         cleaned++;
       } else {

@@ -866,6 +866,10 @@ class WebChessClient {
           message.textContent = 'The game was abandoned.';
         }
         break;
+      case 'expired':
+        title.textContent = 'Game Closed';
+        message.textContent = 'The game was closed after a long time without any moves.';
+        break;
       default:
         title.textContent = 'Game Over';
         message.textContent = winner ? winnerText : 'The game has ended.';

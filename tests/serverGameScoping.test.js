@@ -180,6 +180,24 @@ describe('server game scoping and leave-game', () => {
     });
   });
 
+  test('players are told when an idle game is closed', async () => {
+    const { host, guest, gameId } = await startGame();
+    // Run cleanup three hours from now (cleanup walks games in activity order)
+    const later = Date.now() + 3 * 60 * 60 * 1000;
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(later);
+    try {
+      gameManager.cleanupInactiveGames();
+    } finally {
+      clock.mockRestore();
+    }
+
+    const expected = { gameId, status: 'expired', winner: null };
+    expect(await host.waitFor('game-end')).toEqual(expected);
+    expect(await guest.waitFor('game-end')).toEqual(expected);
+    expect(gameManager.getGame(gameId)).toBeFalsy();
+    expect(io.sockets.adapter.rooms.get(gameId)).toBeUndefined();
+  });
+
   test('leave-game from a non-member is ignored', async () => {
     const { host, gameId } = await startGame();
     const outsider = await connect({});

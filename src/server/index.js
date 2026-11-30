@@ -182,6 +182,16 @@ gameManager.onGameAbandoned = ({ gameId, winner }) => {
   gameManager.cleanupGameChat(gameId);
 };
 
+// Unfinished games idle past the inactivity window are removed: tell the
+// players instead of leaving them on a board that no longer exists
+gameManager.onGameExpired = (gameId) => {
+  io.to(gameId).emit('game-end', {
+    gameId,
+    status: 'expired',
+    winner: null
+  });
+};
+
 // A deleted game's ID may be issued again later: take every connection out
 // of its room so none of them hears a future game that reuses the ID
 gameManager.onGameDeleted = (gameId) => {
