@@ -104,6 +104,46 @@ describe('server game scoping and leave-game', () => {
     expect(gameManager.getGame(gameId)).toBeFalsy();
   });
 
+  test('a deleted game\'s room is emptied', async () => {
+    const host = await connect({});
+    host.emit('host-game');
+    const { gameId } = await host.waitFor('game-created');
+    expect(io.sockets.adapter.rooms.get(gameId).size).toBe(1);
+
+    host.emit('resign', { gameId }); // cancels (deletes) the waiting game
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(gameManager.getGame(gameId)).toBeFalsy();
+    expect(io.sockets.adapter.rooms.get(gameId)).toBeUndefined();
+  });
+
+  test('a game that reuses a deleted game\'s ID is not heard by its old players', async () => {
+    const old = await startGame();
+    old.guest.emit('resign', { gameId: old.gameId });
+    await old.host.waitFor('game-end');
+    gameManager.removeGame(old.gameId);
+
+    const count = name => old.host.events.filter(e => e.name === name).length;
+    const before = { start: count('game-start'), chat: count('chat-message') };
+
+    // Force the next game to get the same ID
+    const spy = jest.spyOn(gameManager, 'generateGameId').mockReturnValueOnce(old.gameId);
+    try {
+      const host = await connect({});
+      host.emit('host-game');
+      expect((await host.waitFor('game-created')).gameId).toBe(old.gameId);
+      const guest = await connect({});
+      guest.emit('join-game', { gameId: old.gameId });
+      await guest.waitFor('game-start');
+      guest.emit('chat-message', { gameId: old.gameId, message: 'private' });
+      await host.waitFor('chat-message');
+      await new Promise(resolve => setTimeout(resolve, 200));
+      expect(count('game-start')).toBe(before.start);
+      expect(count('chat-message')).toBe(before.chat);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test('leave-game from a non-member is ignored', async () => {
     const { host, gameId } = await startGame();
     const outsider = await connect({});

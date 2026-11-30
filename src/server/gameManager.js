@@ -43,6 +43,9 @@ class GameManager {
     // ({ gameId, winner }) when a game is abandoned after the
     // disconnect grace period expires.
     this.onGameAbandoned = null;
+    // Optional hook set by the server: called with (gameId) once a game is
+    // removed, so its connections can be taken out of the game's room.
+    this.onGameDeleted = null;
   }
   addConnection(playerId) {
     const count = this.playerConnections.get(playerId) || 0;
@@ -518,6 +521,9 @@ class GameManager {
     }
     this.activityList.delete(game.id);
     this.games.delete(game.id);
+    if (typeof this.onGameDeleted === 'function') {
+      this.onGameDeleted(game.id);
+    }
   }
   addChatMessage(gameId, playerId, message) {
     const game = this.games.get(gameId);

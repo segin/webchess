@@ -175,7 +175,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 
 ## Phase 4: Low
 
-- [ ] 29. Remove sockets from a deleted game's room (`gameManager.js:392-406`, `index.js`)
+- [x] 29. Remove sockets from a deleted game's room (`gameManager.js:392-406`, `index.js`)
 - [ ] 30. Rate-limit `validate-session` and `get-chat-history`; only notify `opponent-reconnected` on a real reconnect (`index.js:246-300`)
 - [ ] 31. Emit `game-end` (expired) and unsubscribe sockets when idle games are cleaned up (`gameManager.js:873-895`, `index.js:99-102`)
 - [ ] 32. Refuse guest rejoin of finished games; report session status in the payload (`gameManager.js:152-159`, `index.js:144-152`)

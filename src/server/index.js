@@ -182,6 +182,12 @@ gameManager.onGameAbandoned = ({ gameId, winner }) => {
   gameManager.cleanupGameChat(gameId);
 };
 
+// A deleted game's ID may be issued again later: take every connection out
+// of its room so none of them hears a future game that reuses the ID
+gameManager.onGameDeleted = (gameId) => {
+  io.in(gameId).socketsLeave(gameId);
+};
+
 io.on('connection', (socket) => {
   console.log('User connected:', tokenFingerprint(socket.sessionToken));
 
