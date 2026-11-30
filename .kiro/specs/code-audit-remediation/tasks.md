@@ -181,7 +181,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [x] 32. Refuse guest rejoin of finished games; report session status in the payload (`gameManager.js:152-159`, `index.js:144-152`)
 - [x] 33. Check the Origin of Socket.IO connections (`index.js:9`)
 - [x] 34. HTTP hardening: disable `x-powered-by`, tighten CSP (`connect-src 'self'`, move inline scripts out of `index.html` to drop `'unsafe-inline'`), trim `/health` to `{status}` (`index.js:22-30,50-61`)
-- [ ] 35. Per-IP connection limits (`limit_conn` in the nginx configs)
+- [x] 35. Per-IP connection limits (`limit_conn` in the nginx configs)
 - [ ] 36. Don't generate en passant moves for the side not to move (`chessGame.js:3224-3240`, `moveGenerator.js:76-80`)
 - [ ] 37. Declare a dead position drawn even when reached with check (`chessGame.js:1588-1603`)
 - [ ] 38. Make `loadFromState` restore clocks, winner, check state and position history (`chessGame.js:3537-3575`)
