@@ -1745,17 +1745,20 @@ class ChessGame {
    * @param {string} color - Color to get moves for
    * @returns {Array} Array of legal move objects
    */
-  getAllLegalMoves(color, inCheck = null) {
-    const legalMoves = [];
+  getAllLegalMoves(color, inCheck = null, options = {}) {
+    const capturesOnly = !!options.capturesOnly;
+    // Notation strings are for display; search callers can skip building them
+    const withNotation = options.notation !== false;
     const locations = this.pieceLocations[color];
 
     // Fallback if cache is missing (should not happen in normal operation)
     if (!locations) {
-      return this._getAllLegalMovesFallback(color, inCheck);
+      return this._getAllLegalMovesFallback(color, inCheck, options);
     }
 
-    let currentlyInCheck = inCheck;
-
+    const legalMoves = [];
+    // Check status is only fetched when a castling attempt needs it
+    const state = { inCheck };
     for (const from of locations) {
       const piece = this.board[from.row][from.col];
 
@@ -1763,31 +1766,52 @@ class ChessGame {
       if (!piece || piece.color !== color) {
         continue;
       }
-
-      // Efficiently generate potential moves
-      const potentialMoves = this.generatePossibleMoves(from, piece);
-
-      for (const to of potentialMoves) {
-        // Optimized validation for generated moves
-        // Only fetch check status if we have a castling attempt and don't have it yet
-        if (piece.type === 'king' && Math.abs(to.col - from.col) > 1 && currentlyInCheck === null) {
-          currentlyInCheck = this.isInCheck(color);
-        }
-
-        if (this._isGeneratedMoveLegal(from, to, piece, currentlyInCheck)) {
-          legalMoves.push({
-            from: from,
-            to: to,
-            piece: piece.type,
-            color: piece.color,
-            isCapture: this.board[to.row][to.col] !== null,
-            notation: this.getMoveNotation(from, to, piece)
-          });
-        }
-      }
+      this._addLegalMovesFrom(from, piece, state, legalMoves, capturesOnly, withNotation);
     }
 
     return legalMoves;
+  }
+
+  /**
+   * Append the legal moves of the piece on `from` to `out`.
+   * @param {{row:number,col:number}} from - Square of the piece
+   * @param {Object} piece - The piece
+   * @param {{inCheck: (boolean|null)}} state - Shared lazily-computed check status
+   * @param {Array} out - Destination list
+   * @param {boolean} capturesOnly - Only captures (including en passant)
+   * @param {boolean} withNotation - Build each move's notation string
+   * @private
+   */
+  _addLegalMovesFrom(from, piece, state, out, capturesOnly, withNotation) {
+    for (const to of this.generatePossibleMoves(from, piece)) {
+      const target = this.board[to.row][to.col];
+      if (capturesOnly && !target && !this._isEnPassantCaptureMove(from, to, piece)) {
+        continue;
+      }
+      if (piece.type === 'king' && Math.abs(to.col - from.col) > 1 && state.inCheck === null) {
+        state.inCheck = this.isInCheck(piece.color);
+      }
+      if (this._isGeneratedMoveLegal(from, to, piece, state.inCheck)) {
+        out.push({
+          from: from,
+          to: to,
+          piece: piece.type,
+          color: piece.color,
+          isCapture: target !== null,
+          notation: withNotation ? this.getMoveNotation(from, to, piece) : null
+        });
+      }
+    }
+  }
+
+  /**
+   * Whether a pawn move onto the en passant target square captures en passant.
+   * @private
+   */
+  _isEnPassantCaptureMove(from, to, piece) {
+    const ep = this.enPassantTarget;
+    return piece.type === 'pawn' && from.col !== to.col && !!ep &&
+      ep.row === to.row && ep.col === to.col;
   }
 
   /**
@@ -1811,9 +1835,11 @@ class ChessGame {
     return !this.wouldBeInCheck(from, to, piece.color, piece, 'queen');
   }
 
-  _getAllLegalMovesFallback(color, inCheck = null) {
+  _getAllLegalMovesFallback(color, inCheck = null, options = {}) {
+    const capturesOnly = !!options.capturesOnly;
+    const withNotation = options.notation !== false;
     const legalMoves = [];
-    let currentlyInCheck = inCheck;
+    const state = { inCheck };
 
     // Full board scan fallback if cache is missing or corrupted
     for (let row = 0; row < 8; row++) {
@@ -1824,30 +1850,9 @@ class ChessGame {
         if (!piece || piece.color !== color) {
           continue;
         }
-
-        const from = { row, col };
-        // Efficiently generate potential moves
-        const potentialMoves = this.generatePossibleMoves(from, piece);
-
-        for (const to of potentialMoves) {
-          // Optimized validation for generated moves
-          if (piece.type === 'king' && Math.abs(to.col - from.col) > 1 && currentlyInCheck === null) {
-            currentlyInCheck = this.isInCheck(color);
-          }
-          if (this._isGeneratedMoveLegal(from, to, piece, currentlyInCheck)) {
-            legalMoves.push({
-              from: from,
-              to: to,
-              piece: piece.type,
-              color: piece.color,
-              isCapture: this.board[to.row][to.col] !== null,
-              notation: this.getMoveNotation(from, to, piece)
-            });
-          }
-        }
+        this._addLegalMovesFrom({ row, col }, piece, state, legalMoves, capturesOnly, withNotation);
       }
     }
-
     return legalMoves;
   }
 

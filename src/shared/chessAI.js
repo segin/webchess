@@ -147,6 +147,7 @@ class ChessAI {
     this.timeLimit = 5000; // 5 seconds soft limit for "Expert" (adjust as needed)
     this.isTimeUp = false;
     this.nodesEvaluated = 0;
+    this.lastCompletedDepth = 0; // deepest iteration finished in this search
     
     // For 'expert' and 'hard', use iterative deepening.
     // Allow medium to also benefit slightly from move ordering and time limits.
@@ -202,6 +203,7 @@ class ChessAI {
         // Simple timeout check above only breaks the root loop.
         if (completedDepth && iterationBestMove) {
             bestMove = iterationBestMove;
+            this.lastCompletedDepth = currentDepth;
         } else if (!bestMove && iterationBestMove) {
             // Out of time before any depth completed: best fully searched move
             bestMove = iterationBestMove;
@@ -410,12 +412,8 @@ class ChessAI {
       beta = Math.min(beta, standPat);
     }
     
-    // Generate only capture moves
-    const allMoves = this.getAllValidMoves(chessGame, chessGame.currentTurn);
-    const captureMoves = allMoves.filter(move => {
-      const target = chessGame.board[move.to.row][move.to.col];
-      return target !== null;
-    });
+    // Generate only capture moves (including en passant)
+    const captureMoves = this.getAllValidMoves(chessGame, chessGame.currentTurn, { capturesOnly: true });
 
     const orderedCaptures = this.orderMoves(chessGame, captureMoves);
 
@@ -478,8 +476,11 @@ class ChessAI {
        
        // Let's implement actual mobility count if we are in 'expert' mode?
        if (this.difficulty === 'expert' || this.difficulty === 'hard') {
-           const whiteMoves = this.getAllValidMoves(chessGame, 'white').length;
-           const blackMoves = this.getAllValidMoves(chessGame, 'black').length;
+           // Pseudo-legal mobility, as most engines use: generating full
+           // legal move lists for both sides at every leaf cost most of
+           // the search time and kept hard/expert no deeper than medium
+           const whiteMoves = this.countPseudoLegalMoves(chessGame, 'white');
+           const blackMoves = this.countPseudoLegalMoves(chessGame, 'black');
            
            // mobility weight: 5 points per available move (1/20th of a pawn)
            score += (whiteMoves - blackMoves) * 5;
@@ -497,9 +498,26 @@ class ChessAI {
     return table[adjustedRow][col];
   }
   
-  getAllValidMoves(chessGame, color) {
-    // Utilize the optimized move generation from ChessGame
-    const legalMoves = chessGame.getAllLegalMoves(color);
+  /**
+   * Moves available to `color` ignoring whether they leave the king in check.
+   * @param {ChessGame} chessGame - Game to inspect
+   * @param {string} color - 'white' or 'black'
+   * @returns {number}
+   */
+  countPseudoLegalMoves(chessGame, color) {
+    let count = 0;
+    for (const from of chessGame.pieceLocations[color]) {
+      const piece = chessGame.board[from.row][from.col];
+      if (piece && piece.color === color) {
+        count += chessGame.generatePossibleMoves(from, piece).length;
+      }
+    }
+    return count;
+  }
+
+  getAllValidMoves(chessGame, color, { capturesOnly = false } = {}) {
+    // Engine move generation without display notation (unused in search)
+    const legalMoves = chessGame.getAllLegalMoves(color, null, { capturesOnly, notation: false });
     const moves = [];
 
     for (let i = 0; i < legalMoves.length; i++) {

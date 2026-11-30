@@ -107,9 +107,10 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Test: no non-finite TT scores after a forced timeout
   - _Audit: medium, AI_
 
-- [ ] 16. Make hard/expert search deeper than medium
+- [x] 16. Make hard/expert search deeper than medium
   - Hard and expert complete only depth 3 in middlegames (same as medium) at 20x the time; ~76% of time is full move generation for the mobility term (`chessAI.js:451-457`) and quiescence (`:387`)
   - Captures-only generation in quiescence; cheaper or removed mobility term; re-measure depth reached
+  - Result (plain Node, this machine): middlegame hard now completes depth 4 in 1.3 s (was 3 in 5.2 s), expert depth 5 in 4.0 s (was 3 in 5.0 s); perft unchanged
   - _Audit: medium, AI_
 
 - [ ] 17. Fix nginx caching of unversioned assets
@@ -184,7 +185,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [ ] 37. Declare a dead position drawn even when reached with check (`chessGame.js:1588-1603`)
 - [ ] 38. Make `loadFromState` restore clocks, winner, check state and position history (`chessGame.js:3537-3575`)
 - [ ] 39. Make `makeMove` atomic: validate turn before mutating the board (`chessGame.js:259,1513`)
-- [ ] 40. Quiescence search: include en passant captures and promotions; no stand-pat while in check (`chessAI.js:372-422`)
+- [ ] 40. Quiescence search: include en passant captures and promotions; no stand-pat while in check (`chessAI.js:372-422`) — en passant done in task 16
 - [ ] 41. Make the AI repetition-aware (avoid repeating when ahead)
 - [ ] 42. Remove AI dead code (`cloneGame`, `getPositionValue`, `positionValues`)
 - [ ] 43. Keyboard play: arrow-key/Enter board navigation as the help text promises; focusable under-promotion buttons; promotion cancel (`index.html:141-142`)
