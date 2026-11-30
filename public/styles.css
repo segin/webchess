@@ -313,6 +313,11 @@ main {
     margin: 0 auto;
 }
 
+/* Row wrappers give the ARIA grid its rows without affecting the CSS grid */
+.chess-board-row {
+    display: contents;
+}
+
 .chess-board {
     width: 480px;
     height: 480px;

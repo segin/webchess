@@ -189,7 +189,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [x] 40. Quiescence search: include en passant captures and promotions; no stand-pat while in check (`chessAI.js:372-422`) — en passant done in task 16
 - [x] 41. Make the AI repetition-aware (avoid repeating when ahead)
 - [x] 42. Remove AI dead code (`cloneGame`, `getPositionValue`, `positionValues`)
-- [ ] 43. Keyboard play: arrow-key/Enter board navigation as the help text promises; focusable under-promotion buttons; promotion cancel (`index.html:141-142`)
+- [x] 43. Keyboard play: arrow-key/Enter board navigation as the help text promises; focusable under-promotion buttons; promotion cancel (`index.html:141-142`)
 - [x] 44. Show "You resigned." to the resigning player (clear session in the `game-end` handler) (`script.js:1322-1333,696-700`) — done with task 6
 - [ ] 45. Resuming a hosted game nobody joined shows the host screen (`script.js:223-242`)
 - [ ] 46. Report blocked storage / unreachable server: separate storage `try`, `connect_error` handler, "connecting" initial state (`script.js:29-45,173-178`)

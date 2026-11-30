@@ -131,8 +131,9 @@
 
                 <div class="game-content">
                     <div class="chess-board-container">
-                        <div id="chess-board" class="chess-board" role="grid" aria-label="Chess board with 8x8 squares" tabindex="0" aria-describedby="board-help">
-                            <div id="board-help" class="sr-only">Use arrow keys to navigate the chess board. Press Enter to select a piece or make a move.</div>
+                        <!-- Kept outside the board: the board's contents are rebuilt -->
+                        <div id="board-help" class="sr-only">Use the arrow keys to move around the board. Press Enter or Space to select a piece or make a move, and Escape to cancel a selection.</div>
+                        <div id="chess-board" class="chess-board" role="grid" aria-label="Chess board" aria-describedby="board-help">
                         </div>
                     </div>
                     
@@ -197,12 +198,13 @@
             <div class="modal-content">
                 <h3 id="promotion-title">Pawn Promotion</h3>
                 <p id="promotion-desc">Choose a piece to promote your pawn:</p>
-                <div class="promotion-pieces" role="radiogroup" aria-label="Promotion piece selection" aria-required="true">
-                    <button class="promotion-piece" data-piece="queen" aria-label="Promote to Queen" role="radio" aria-checked="false" tabindex="0">♕</button>
-                    <button class="promotion-piece" data-piece="rook" aria-label="Promote to Rook" role="radio" aria-checked="false" tabindex="-1">♖</button>
-                    <button class="promotion-piece" data-piece="bishop" aria-label="Promote to Bishop" role="radio" aria-checked="false" tabindex="-1">♗</button>
-                    <button class="promotion-piece" data-piece="knight" aria-label="Promote to Knight" role="radio" aria-checked="false" tabindex="-1">♘</button>
+                <div class="promotion-pieces" role="group" aria-label="Promotion piece selection">
+                    <button class="promotion-piece" data-piece="queen" aria-label="Promote to Queen">♕</button>
+                    <button class="promotion-piece" data-piece="rook" aria-label="Promote to Rook">♖</button>
+                    <button class="promotion-piece" data-piece="bishop" aria-label="Promote to Bishop">♗</button>
+                    <button class="promotion-piece" data-piece="knight" aria-label="Promote to Knight">♘</button>
                 </div>
+                <button id="promotion-cancel" class="btn btn-secondary">Cancel</button>
             </div>
         </div>
     </div>

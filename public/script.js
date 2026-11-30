@@ -17,6 +17,7 @@ class WebChessClient {
     this.aiMoveDelay = 1000; // 1 second delay for AI moves
     this.pendingPromotionMove = null;
     this.awaitingResume = false;
+    this.keyboardCursor = null; // board square with keyboard focus: { row, col }
     this.currentGameStatus = null; // 'waiting' | 'active' for the current multiplayer game
     this.aiRequest = null; // outstanding AI move request: { id, fen }
     this.aiRequestCounter = 0;
@@ -108,6 +109,16 @@ class WebChessClient {
     document.querySelectorAll('.promotion-piece').forEach(piece => {
       piece.addEventListener('click', e => this.selectPromotion(e.currentTarget.dataset.piece));
     });
+    document.getElementById('promotion-cancel').addEventListener('click', () => this.cancelPromotion());
+    document.getElementById('promotion-modal').addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.cancelPromotion();
+      }
+    });
+
+    // Keyboard play on the board
+    document.getElementById('chess-board').addEventListener('keydown', e => this.handleBoardKey(e));
   }
 
   // Game broadcasts carry the gameId they belong to. Ignore events for any
@@ -985,6 +996,9 @@ class WebChessClient {
     // handling needs no extra mapping.
     const flipped = this.playerColor === 'black';
     for (let displayRow = 0; displayRow < 8; displayRow++) {
+      const rowElement = document.createElement('div');
+      rowElement.className = 'chess-board-row';
+      rowElement.setAttribute('role', 'row');
       for (let displayCol = 0; displayCol < 8; displayCol++) {
         const row = flipped ? 7 - displayRow : displayRow;
         const col = flipped ? 7 - displayCol : displayCol;
@@ -993,10 +1007,65 @@ class WebChessClient {
         square.classList.add((row + col) % 2 === 0 ? 'light' : 'dark');
         square.dataset.row = row;
         square.dataset.col = col;
+        square.setAttribute('role', 'gridcell');
+        square.tabIndex = -1;
         square.addEventListener('click', e => this.handleSquareClick(e));
-        board.appendChild(square);
+        rowElement.appendChild(square);
       }
+      board.appendChild(rowElement);
     }
+    // One square is in the tab order (roving tabindex)
+    this.setKeyboardCursor(this.keyboardCursor || this.defaultKeyboardCursor(), false);
+  }
+
+  // --- Keyboard play ---
+
+  // Start on the player's own king square (e1 for White, e8 for Black)
+  defaultKeyboardCursor() {
+    return { row: this.playerColor === 'black' ? 0 : 7, col: 4 };
+  }
+
+  boardSquareElement({ row, col }) {
+    return document.querySelector(`.chess-square[data-row="${row}"][data-col="${col}"]`);
+  }
+
+  setKeyboardCursor(cursor, focus) {
+    const previous = this.keyboardCursor && this.boardSquareElement(this.keyboardCursor);
+    if (previous) previous.tabIndex = -1;
+    this.keyboardCursor = cursor;
+    const square = this.boardSquareElement(cursor);
+    if (!square) return;
+    square.tabIndex = 0;
+    if (focus) square.focus();
+  }
+
+  // Arrow keys move in screen directions (the board is flipped for Black);
+  // Enter/Space act like a click on the focused square; Escape deselects.
+  handleBoardKey(e) {
+    const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' ', 'Escape'];
+    if (!keys.includes(e.key)) return;
+    e.preventDefault();
+    const cursor = this.keyboardCursor || this.defaultKeyboardCursor();
+    if (e.key === 'Enter' || e.key === ' ') {
+      const square = this.boardSquareElement(cursor);
+      if (square) this.handleSquareClick({ currentTarget: square });
+      return;
+    }
+    if (e.key === 'Escape') {
+      this.clearSelection();
+      return;
+    }
+    const flipped = this.playerColor === 'black';
+    let displayRow = flipped ? 7 - cursor.row : cursor.row;
+    let displayCol = flipped ? 7 - cursor.col : cursor.col;
+    if (e.key === 'ArrowUp') displayRow = Math.max(0, displayRow - 1);
+    if (e.key === 'ArrowDown') displayRow = Math.min(7, displayRow + 1);
+    if (e.key === 'ArrowLeft') displayCol = Math.max(0, displayCol - 1);
+    if (e.key === 'ArrowRight') displayCol = Math.min(7, displayCol + 1);
+    this.setKeyboardCursor({
+      row: flipped ? 7 - displayRow : displayRow,
+      col: flipped ? 7 - displayCol : displayCol
+    }, true);
   }
 
   updateGameBoard() {
@@ -1008,6 +1077,8 @@ class WebChessClient {
       const piece = this.gameState.board[row][col];
       square.innerHTML = '';
       square.classList.remove('selected', 'valid-move', 'capture-move');
+      const name = String.fromCharCode(97 + col) + (8 - row);
+      square.setAttribute('aria-label', piece ? `${name}, ${piece.color} ${piece.type}` : name);
       if (piece) {
         const pieceElement = document.createElement('div');
         pieceElement.className = 'chess-piece';
@@ -1045,6 +1116,7 @@ class WebChessClient {
     const square = event.currentTarget;
     const row = parseInt(square.dataset.row);
     const col = parseInt(square.dataset.col);
+    this.setKeyboardCursor({ row, col }, false);
 
     // Don't allow clicks in AI vs AI mode or when it's not the player's turn
     if (this.isPracticeMode && this.practiceMode === 'ai-vs-ai') {
@@ -1113,6 +1185,7 @@ class WebChessClient {
     const square = document.querySelector(`[data-row="${row}"][data-col="${col}"]`);
     if (square) {
       square.classList.add('selected');
+      square.setAttribute('aria-selected', 'true');
     }
     this.highlightValidMoves(row, col);
   }
@@ -1120,6 +1193,7 @@ class WebChessClient {
   clearSelection() {
     document.querySelectorAll('.chess-square').forEach(square => {
       square.classList.remove('selected', 'valid-move', 'capture-move');
+      square.removeAttribute('aria-selected');
     });
     this.selectedSquare = null;
     this.validMoves = [];
@@ -1542,10 +1616,26 @@ class WebChessClient {
       btn.textContent = pieces[pieceType];
     });
     modal.classList.remove('hidden');
+    // Move focus into the dialog so the choice can be made by keyboard
+    const queen = modal.querySelector('.promotion-piece[data-piece="queen"]');
+    if (queen) queen.focus();
+  }
+
+  cancelPromotion() {
+    document.getElementById('promotion-modal').classList.add('hidden');
+    this.pendingPromotionMove = null;
+    this.clearSelection();
+    this.returnFocusToBoard();
+  }
+
+  returnFocusToBoard() {
+    const square = this.keyboardCursor && this.boardSquareElement(this.keyboardCursor);
+    if (square) square.focus();
   }
 
   selectPromotion(pieceType) {
     document.getElementById('promotion-modal').classList.add('hidden');
+    this.returnFocusToBoard();
     if (!this.pendingPromotionMove) return;
     const {
       from,
