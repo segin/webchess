@@ -18,12 +18,10 @@ RUN npm ci --only=production && npm cache clean --force
 COPY src/ ./src/
 COPY public/ ./public/
 
-# Create non-root user for security
+# Create non-root user for security, in its own group. The code stays
+# root-owned and read-only to it: the app writes no files.
 RUN addgroup -g 1001 -S nodejs && \
-    adduser -S webchess -u 1001
-
-# Change ownership of the app directory
-RUN chown -R webchess:nodejs /app
+    adduser -S webchess -u 1001 -G nodejs
 USER webchess
 
 # Expose port
