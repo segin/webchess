@@ -248,12 +248,19 @@ class WebChessClient {
       }
     });
     this.socket.on('session-validation', data => {
+      if (!data) return;
+      // A late reply must not touch a practice game or a different game
+      if (this.isPracticeMode || (data.gameId && data.gameId !== this.currentGameId)) return;
       if (!data.valid) {
         // Session is invalid: clear it and never leave the UI hanging
         const wasAwaitingResume = this.awaitingResume;
+        const gameScreen = document.getElementById('game-screen');
+        const onGameScreen = gameScreen && !gameScreen.classList.contains('hidden');
         this.awaitingResume = false;
         this.clearGameSession();
-        if (wasAwaitingResume) {
+        if (wasAwaitingResume || onGameScreen) {
+          // e.g. the server restarted or the game was cleaned up
+          this.showStatusMessage('That game is no longer available.', '#ff9800');
           this.showMainMenu();
         }
         return;

@@ -54,3 +54,55 @@ describe('session token reuse', () => {
     expect(harness.socket.lastConnectAuth).toEqual({ token: ISSUED });
   });
 });
+
+describe('session validation replies', () => {
+  let harness;
+  const isVisible = id => !harness.document.getElementById(id).classList.contains('hidden');
+
+  afterEach(() => harness && harness.close());
+
+  const playActiveGame = gameId => {
+    harness.socket.serverEmit('game-joined', { gameId, color: 'black' });
+    harness.socket.serverEmit('game-start', { gameId, gameState: new harness.window.ChessGame().getGameState() });
+  };
+
+  test('an invalid session on the game screen returns to the menu with a message', () => {
+    harness = createClient();
+    playActiveGame('AAAAAA');
+    // e.g. the server restarted: the reconnect validation comes back invalid
+    harness.socket.simulateReconnect();
+    expect(harness.socket.sentEvents('validate-session')).toEqual([{ gameId: 'AAAAAA' }]);
+    harness.socket.serverEmit('session-validation', { valid: false, gameId: 'AAAAAA' });
+
+    expect(isVisible('main-menu')).toBe(true);
+    expect(harness.document.body.textContent).toMatch(/no longer available/);
+    expect(harness.client.currentGameId).toBeNull();
+  });
+
+  test('a background check at page load clears a stale session quietly', () => {
+    harness = createClient({ storage: { 'webchess-session': { gameId: 'AAAAAA', color: 'white', isPracticeMode: false } } });
+    harness.socket.serverEmit('session-validation', { valid: false, gameId: 'AAAAAA' });
+    // (index.html's inline bootstrap, not run here, reveals the menu itself)
+    expect(isVisible('game-screen')).toBe(false);
+    expect(isVisible('resume-section')).toBe(false);
+    expect(harness.document.body.textContent).not.toMatch(/no longer available/);
+  });
+
+  test('a late reply does not touch a practice game started meanwhile', () => {
+    harness = createClient({ storage: { 'webchess-session': { gameId: 'AAAAAA', color: 'white', isPracticeMode: false } } });
+    harness.client.currentGameStatus = 'waiting'; // nothing to confirm
+    harness.client.startPracticeGame();
+    harness.socket.serverEmit('session-validation', { valid: true, gameId: 'AAAAAA', gameStatus: 'active', color: 'white', gameState: new harness.window.ChessGame().getGameState() });
+    harness.socket.serverEmit('session-validation', { valid: false, gameId: 'AAAAAA' });
+    expect(harness.client.isPracticeMode).toBe(true);
+    expect(harness.client.chess).not.toBeNull();
+  });
+
+  test('a reply for a different game is ignored', () => {
+    harness = createClient();
+    playActiveGame('BBBBBB');
+    harness.socket.serverEmit('session-validation', { valid: false, gameId: 'AAAAAA' });
+    expect(harness.client.currentGameId).toBe('BBBBBB');
+    expect(isVisible('game-screen')).toBe(true);
+  });
+});

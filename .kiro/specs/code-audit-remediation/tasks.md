@@ -169,7 +169,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - `script.js:485-504,527-538`: no `onerror`; `ERROR` replies and null moves only go to the console
   - _Audit: medium/low, client_
 
-- [ ] 28. Handle an invalid session on the game screen
+- [x] 28. Handle an invalid session on the game screen
   - `script.js:211-221` only returns to the menu when `awaitingResume` is set; otherwise the board freezes silently
   - _Audit: medium, client_
 
