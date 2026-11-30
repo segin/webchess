@@ -45,16 +45,17 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Fresh identities are still free to mint, so per-IP limits (task 35) remain the backstop
   - _Audit: high, server_
 
-- [ ] 6. Scope game events to the current game and add a leave event
+- [x] 6. Scope game events to the current game and add a leave event
   - Broadcasts (`move-made`, `game-end`, `chat-message`, `opponent-*`) carry no game ID; client handlers (`public/script.js:151-162,188-198`) apply them to whatever game is current
   - "Leave Game" (`script.js:1336-1343`) never tells the server, so the socket stays in the old room and the opponent is never told
   - Include `gameId` in every game broadcast; client ignores events for other games; add a `leave-game` event that removes the socket from the room
+  - Leave keeps the session (menu offers Resume); the server notifies the opponent (`opponent-left`) and starts the 15-minute abandonment clock, cancelled on resume/rejoin
   - Test: events from a left game do not change the current game
   - _Audit: high, client + server_
 
-- [ ] 7. Don't let a stale `game-end` kill a new practice or hosted game
+- [x] 7. Don't let a stale `game-end` kill a new practice or hosted game
   - Host -> Cancel -> Practice: the `resign` reply's `game-end` arrives after practice starts and `clearGameSession()` tears it down (`script.js:369-377,408-411,435-438,158-162`)
-  - Only clear the session when the ended game is the current one; hide the end-of-game popup on screen switches
+  - Resolved by task 6's gameId filter: a `game-end` for any other game is ignored, so no stray popup or teardown
   - Test: a late `game-end` for a previous game leaves the practice game running
   - _Audit: high, client_
 
@@ -184,7 +185,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [ ] 41. Make the AI repetition-aware (avoid repeating when ahead)
 - [ ] 42. Remove AI dead code (`cloneGame`, `getPositionValue`, `positionValues`)
 - [ ] 43. Keyboard play: arrow-key/Enter board navigation as the help text promises; focusable under-promotion buttons; promotion cancel (`index.html:141-142`)
-- [ ] 44. Show "You resigned." to the resigning player (clear session in the `game-end` handler) (`script.js:1322-1333,696-700`)
+- [x] 44. Show "You resigned." to the resigning player (clear session in the `game-end` handler) (`script.js:1322-1333,696-700`) — done with task 6
 - [ ] 45. Resuming a hosted game nobody joined shows the host screen (`script.js:223-242`)
 - [ ] 46. Report blocked storage / unreachable server: separate storage `try`, `connect_error` handler, "connecting" initial state (`script.js:29-45,173-178`)
 - [ ] 47. Fix or remove dead error-handler code (`errorHandler.js:518-526,559-563`; unused `showCheckmateNotification`)

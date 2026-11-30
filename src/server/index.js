@@ -153,6 +153,7 @@ cleanupTimer.unref();
 // remaining player instead of silently deleting the game
 gameManager.onGameAbandoned = ({ gameId, winner }) => {
   io.to(gameId).emit('game-end', {
+    gameId,
     status: 'abandoned',
     winner
   });
@@ -196,14 +197,16 @@ io.on('connection', (socket) => {
           color: result.color,
           gameState: gameManager.getGameState(gameId)
         });
-        socket.to(gameId).emit('opponent-reconnected', { color: result.color });
+        gameManager.returnToGame(gameId, socket.sessionToken);
+        socket.to(gameId).emit('opponent-reconnected', { gameId, color: result.color });
         return;
       }
 
       socket.emit('game-joined', { gameId, color: result.color });
-      socket.to(gameId).emit('opponent-joined', { color: result.opponentColor });
+      socket.to(gameId).emit('opponent-joined', { gameId, color: result.opponentColor });
 
       io.to(gameId).emit('game-start', {
+        gameId,
         gameState: gameManager.getGameState(gameId)
       });
     } else {
@@ -222,6 +225,7 @@ io.on('connection', (socket) => {
     if (result.success) {
       // Relay the engine's record of the move, never the client's object
       io.to(gameId).emit('move-made', {
+        gameId,
         move: result.move,
         gameState: result.gameState,
         nextTurn: result.nextTurn
@@ -229,6 +233,7 @@ io.on('connection', (socket) => {
 
       if (result.gameState.status !== 'active' && result.gameState.status !== 'check') {
         io.to(gameId).emit('game-end', {
+          gameId,
           status: result.gameState.status,
           winner: result.gameState.winner
         });
@@ -255,6 +260,7 @@ io.on('connection', (socket) => {
 
     if (result.success) {
       io.to(gameId).emit('game-end', {
+        gameId,
         status: 'resigned',
         winner: result.winner
       });
@@ -265,6 +271,22 @@ io.on('connection', (socket) => {
       }, 30000); // Clean up after 30 seconds
     } else {
       socket.emit('resign-error', { message: result.message });
+    }
+  });
+
+  // "Leave Game": the player steps away but may resume. Stop sending them
+  // this game's events, tell the opponent, and start the same grace period
+  // a disconnect gets; resuming in time cancels it.
+  onEvent(socket, 'leave-game', (data) => {
+    if (!data || typeof data !== 'object') return;
+    if (!actionRateLimit(socket, 'leave-game')) return;
+    const gameId = typeof data.gameId === 'string' ? data.gameId.toUpperCase() : null;
+    if (!gameId) return;
+    const result = gameManager.leaveGame(gameId, socket.sessionToken);
+    if (!result.success) return;
+    socket.leave(gameId);
+    if (result.graceStarted) {
+      socket.to(gameId).emit('opponent-left', { gameId, color: result.color });
     }
   });
 
@@ -284,6 +306,7 @@ io.on('connection', (socket) => {
     if (result.success) {
       // Broadcast to the other player (not back to sender)
       socket.to(gameId).emit('chat-message', {
+        gameId,
         message: result.chatMessage.message,
         sender: result.chatMessage.sender,
         isOwn: false,
@@ -336,7 +359,9 @@ io.on('connection', (socket) => {
     // Re-add the returning socket to the game's room so it receives
     // move/chat/game-end broadcasts again, and resync its state
     socket.join(gameId);
+    gameManager.returnToGame(gameId, socket.sessionToken);
     socket.to(gameId).emit('opponent-reconnected', {
+      gameId,
       color: game.host === socket.sessionToken ? 'white' : 'black'
     });
     socket.emit('session-validation', {
@@ -358,6 +383,7 @@ io.on('connection', (socket) => {
         const game = gameManager.getGame(gameId);
         if (game && game.status === 'active') {
           socket.to(gameId).emit('opponent-disconnected', {
+            gameId,
             color: game.host === socket.sessionToken ? 'white' : 'black'
           });
         }

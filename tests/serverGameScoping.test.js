@@ -1,0 +1,114 @@
+/**
+ * Game broadcasts identify their game, and "Leave Game" takes a player out of
+ * the game's room with a grace period to come back. Real server, raw client.
+ */
+const { connectClient } = require('./helpers/rawSocketClient');
+
+describe('server game scoping and leave-game', () => {
+  let server;
+  let io;
+  let gameManager;
+  let port;
+  const clients = [];
+
+  const connect = async options => {
+    const client = await connectClient(port, options);
+    clients.push(client);
+    return client;
+  };
+
+  const startGame = async () => {
+    const host = await connect({});
+    host.emit('host-game');
+    const { gameId } = await host.waitFor('game-created');
+    const guest = await connect({});
+    guest.emit('join-game', { gameId });
+    const [hostStart, guestStart] = await Promise.all([host.waitFor('game-start'), guest.waitFor('game-start')]);
+    return { host, guest, gameId, hostStart, guestStart };
+  };
+
+  // Pending "left the game" timers for one game (other tests' games may have their own)
+  const awayTimersFor = gameId => [...gameManager.awayTimers.keys()].filter(k => k.startsWith(`${gameId}:`)).length;
+
+  const e2e4 = { from: { row: 6, col: 4 }, to: { row: 4, col: 4 } };
+  const e7e5 = { from: { row: 1, col: 4 }, to: { row: 3, col: 4 } };
+
+  beforeAll(done => {
+    jest.resetModules();
+    ({ server, io, gameManager } = require('../src/server/index.js'));
+    server.listen(0, '127.0.0.1', () => {
+      port = server.address().port;
+      done();
+    });
+  });
+
+  afterEach(() => {
+    while (clients.length) clients.pop().close();
+    gameManager.settings.disconnectGracePeriod = 15 * 60 * 1000;
+  });
+
+  afterAll(done => {
+    gameManager.cleanup();
+    io.close(() => done());
+  });
+
+  test('game broadcasts carry their gameId', async () => {
+    const { host, guest, gameId, hostStart } = await startGame();
+    expect(hostStart.gameId).toBe(gameId);
+    expect((await host.waitFor('opponent-joined')).gameId).toBe(gameId);
+
+    host.emit('make-move', { gameId, move: e2e4 });
+    expect((await guest.waitFor('move-made')).gameId).toBe(gameId);
+
+    guest.emit('chat-message', { gameId, message: 'hi' });
+    expect((await host.waitFor('chat-message')).gameId).toBe(gameId);
+
+    guest.emit('resign', { gameId });
+    expect((await host.waitFor('game-end')).gameId).toBe(gameId);
+  });
+
+  test('a player who leaves stops receiving the game and the opponent is told', async () => {
+    const { host, guest, gameId } = await startGame();
+    guest.emit('leave-game', { gameId });
+    const left = await host.waitFor('opponent-left');
+    expect(left).toEqual({ gameId, color: 'black' });
+
+    host.emit('make-move', { gameId, move: e2e4 });
+    await host.waitFor('move-made');
+    await expect(guest.waitFor('move-made', { timeout: 300 })).rejects.toThrow(/timed out/);
+  });
+
+  test('resuming cancels the grace period and resubscribes the player', async () => {
+    const { host, guest, gameId } = await startGame();
+    guest.emit('leave-game', { gameId });
+    await host.waitFor('opponent-left');
+    expect(awayTimersFor(gameId)).toBe(1);
+
+    guest.emit('validate-session', { gameId });
+    expect((await guest.waitFor('session-validation')).valid).toBe(true);
+    expect((await host.waitFor('opponent-reconnected')).gameId).toBe(gameId);
+    expect(awayTimersFor(gameId)).toBe(0);
+
+    host.emit('make-move', { gameId, move: e2e4 });
+    expect((await guest.waitFor('move-made')).gameId).toBe(gameId);
+    guest.emit('make-move', { gameId, move: e7e5 });
+    await host.waitFor('move-made', { predicate: d => d.gameState.moveHistory.length === 2 });
+  });
+
+  test('the opponent wins if the player does not come back in time', async () => {
+    gameManager.settings.disconnectGracePeriod = 100;
+    const { host, guest, gameId } = await startGame();
+    guest.emit('leave-game', { gameId });
+    const end = await host.waitFor('game-end', { timeout: 2000 });
+    expect(end).toEqual({ gameId, status: 'abandoned', winner: 'white' });
+    expect(gameManager.getGame(gameId)).toBeFalsy();
+  });
+
+  test('leave-game from a non-member is ignored', async () => {
+    const { host, gameId } = await startGame();
+    const outsider = await connect({});
+    outsider.emit('leave-game', { gameId });
+    await expect(host.waitFor('opponent-left', { timeout: 300 })).rejects.toThrow(/timed out/);
+    expect(awayTimersFor(gameId)).toBe(0);
+  });
+});

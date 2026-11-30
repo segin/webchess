@@ -27,6 +27,9 @@ const DEFAULT_SETTINGS = Object.freeze({
   maxTotalGames: 1000,
   gameTimeout: 30 * 60 * 1000,
   cleanupInterval: 5 * 60 * 1000,
+  // How long a disconnected (or "Leave Game") player has to come back
+  // before the opponent wins by abandonment
+  disconnectGracePeriod: 15 * 60 * 1000,
   // Finished/resigned games are kept briefly (for a reload to see the
   // result), then removed so they cannot pile up against maxTotalGames
   endedGameRetention: 10 * 60 * 1000
@@ -39,6 +42,7 @@ class GameManager {
     this.playerGames = new Map(); // Index: playerId -> Set<gameId>
     this.disconnectedPlayers = new Map();
     this.disconnectTimeouts = new Map(); // Track timeouts for cleanup
+    this.awayTimers = new Map(); // `${gameId}:${playerId}` -> timeout for players who left a game
     this.playerGameCounts = new Map(); // Track game counts for rate limiting
     this.playerConnections = new Map(); // Track active socket connections per sessionToken
     this.playerStats = new Map(); // Optimization: Pre-calculated player statistics
@@ -364,7 +368,7 @@ class GameManager {
       });
       const timeoutId = setTimeout(() => {
         this.checkDisconnectedPlayer(playerId);
-      }, 15 * 60 * 1000); // 15 minutes
+      }, this.settings.disconnectGracePeriod);
 
       // Store timeout reference for cleanup
       this.disconnectTimeouts.set(playerId, timeoutId);
@@ -398,16 +402,7 @@ class GameManager {
       if (game.host !== playerId && game.guest !== playerId) continue;
 
       if (game.status === 'active') {
-        // The remaining player wins by abandonment; tell the server so the
-        // opponent is notified instead of being silently stranded
-        const winner = game.host === playerId ? 'black' : 'white';
-        this._removeFromStatusIndex('active', gameId);
-        game.status = 'abandoned';
-        if (typeof this.onGameAbandoned === 'function') {
-          this.onGameAbandoned({ gameId, winner });
-        }
-        this._releaseGameSlot(game);
-        this._deleteGame(game);
+        this._abandonGame(game, playerId);
       } else if (game.status === 'waiting') {
         // Nobody is waiting on this game anymore - drop it
         this._releaseGameSlot(game);
@@ -418,6 +413,72 @@ class GameManager {
   }
 
   /**
+   * End an active game because `playerId` never came back: the remaining
+   * player wins, the server is told (so the opponent is notified rather than
+   * silently stranded), and the game is removed.
+   * @param {Object} game - Game object (status 'active')
+   * @param {string} playerId - The player who left
+   * @private
+   */
+  _abandonGame(game, playerId) {
+    const winner = game.host === playerId ? 'black' : 'white';
+    this._removeFromStatusIndex('active', game.id);
+    game.status = 'abandoned';
+    if (typeof this.onGameAbandoned === 'function') {
+      this.onGameAbandoned({ gameId: game.id, winner });
+    }
+    this._releaseGameSlot(game);
+    this._deleteGame(game);
+  }
+
+  /**
+   * A player stepped away from a game ("Leave Game") while staying
+   * connected. In an active game this starts the same grace period a
+   * disconnect gets; if they do not return in time the opponent wins.
+   * @param {string} gameId - Game ID
+   * @param {string} playerId - Player ID
+   * @returns {{success: boolean, color?: string, graceStarted?: boolean, message?: string}}
+   */
+  leaveGame(gameId, playerId) {
+    const game = this.games.get(gameId);
+    if (!game || (game.host !== playerId && game.guest !== playerId)) {
+      return { success: false, message: 'You are not in this game' };
+    }
+    const color = game.host === playerId ? 'white' : 'black';
+    if (game.status !== 'active') {
+      return { success: true, color, graceStarted: false };
+    }
+    const key = `${gameId}:${playerId}`;
+    if (!this.awayTimers.has(key)) {
+      const timeoutId = setTimeout(() => {
+        this.awayTimers.delete(key);
+        const current = this.games.get(gameId);
+        if (current && current.status === 'active' &&
+            (current.host === playerId || current.guest === playerId)) {
+          this._abandonGame(current, playerId);
+        }
+      }, this.settings.disconnectGracePeriod);
+      this.awayTimers.set(key, timeoutId);
+    }
+    return { success: true, color, graceStarted: true };
+  }
+
+  /**
+   * A player who left a game came back (resume or rejoin by ID).
+   * @param {string} gameId - Game ID
+   * @param {string} playerId - Player ID
+   * @returns {boolean} True if a pending leave grace period was cancelled
+   */
+  returnToGame(gameId, playerId) {
+    const key = `${gameId}:${playerId}`;
+    const timeoutId = this.awayTimers.get(key);
+    if (!timeoutId) return false;
+    clearTimeout(timeoutId);
+    this.awayTimers.delete(key);
+    return true;
+  }
+
+  /**
    * Remove a game's storage and player mappings (status index and slot
    * bookkeeping must already be handled by the caller).
    * @param {Object} game - Game object
@@ -425,6 +486,10 @@ class GameManager {
    */
   _deleteGame(game) {
     game.chatMessages = [];
+    this.returnToGame(game.id, game.host);
+    if (game.guest) {
+      this.returnToGame(game.id, game.guest);
+    }
     this._removePlayerGame(game.host, game.id);
     if (game.guest) {
       this._removePlayerGame(game.guest, game.id);
@@ -1049,6 +1114,10 @@ class GameManager {
       clearTimeout(timeoutId);
     }
     this.disconnectTimeouts.clear();
+    for (const timeoutId of this.awayTimers.values()) {
+      clearTimeout(timeoutId);
+    }
+    this.awayTimers.clear();
 
     // Clear all game data
     this.games.clear();

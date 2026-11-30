@@ -103,6 +103,12 @@ class WebChessClient {
     });
   }
 
+  // Game broadcasts carry the gameId they belong to. Ignore events for any
+  // game other than the one being played (e.g. a game left earlier).
+  isCurrentGameEvent(data) {
+    return !!data && !this.isPracticeMode && !!this.currentGameId && data.gameId === this.currentGameId;
+  }
+
   setupSocketListeners() {
     if (!this.socket) return;
     this.socket.on('game-created', data => {
@@ -129,6 +135,7 @@ class WebChessClient {
       }
     });
     this.socket.on('opponent-joined', data => {
+      if (!this.isCurrentGameEvent(data)) return;
       this.showGameScreen();
 
       // Request chat history when opponent joins
@@ -139,6 +146,7 @@ class WebChessClient {
       }
     });
     this.socket.on('game-start', data => {
+      if (!this.isCurrentGameEvent(data)) return;
       this.gameState = this.normalizeGameState(data.gameState);
       this.showGameScreen();
       this.updateGameBoard();
@@ -151,6 +159,7 @@ class WebChessClient {
       }
     });
     this.socket.on('move-made', data => {
+      if (!this.isCurrentGameEvent(data)) return;
       this.gameState = this.normalizeGameState(data.gameState);
       this.clearSelection();
       this.updateGameBoard();
@@ -158,6 +167,7 @@ class WebChessClient {
       this.addMoveToHistory(data.move);
     });
     this.socket.on('game-end', data => {
+      if (!this.isCurrentGameEvent(data)) return;
       this.showGameEndScreen(data.status, data.winner);
       // Clear session since game has ended
       this.clearGameSession();
@@ -187,13 +197,20 @@ class WebChessClient {
         }
       });
     }
-    this.socket.on('opponent-disconnected', () => {
+    this.socket.on('opponent-disconnected', data => {
+      if (!this.isCurrentGameEvent(data)) return;
       this.showStatusMessage('Opponent disconnected. Waiting for them to reconnect...', '#ff9800');
     });
-    this.socket.on('opponent-reconnected', () => {
+    this.socket.on('opponent-left', data => {
+      if (!this.isCurrentGameEvent(data)) return;
+      this.showStatusMessage('Opponent left the game. They have 15 minutes to return.', '#ff9800');
+    });
+    this.socket.on('opponent-reconnected', data => {
+      if (!this.isCurrentGameEvent(data)) return;
       this.showStatusMessage('Opponent reconnected.', '#4caf50');
     });
     this.socket.on('chat-message', data => {
+      if (!this.isCurrentGameEvent(data)) return;
       this.addChatMessage(data.message, data.sender, data.isOwn);
       // Also add to mobile chat
       this.addMobileChatMessage(data.message, data.sender, data.isOwn);
@@ -1327,18 +1344,29 @@ class WebChessClient {
         this.clearGameSession(); // Clear session for practice mode too
         this.showMainMenu();
       } else {
+        // The session is cleared when the server's game-end arrives, so the
+        // end screen still knows our colour ("You resigned.")
         if (this.socket) this.socket.emit('resign', {
           gameId: this.currentGameId
         });
-        this.clearGameSession(); // Clear session after resigning
       }
     }
   }
 
   leaveGame() {
-    if (confirm('Are you sure you want to leave the game?')) {
-      if (!this.isPracticeMode) {
-        this.clearGameSession(); // Clear session when leaving multiplayer
+    if (this.isPracticeMode) {
+      if (confirm('Are you sure you want to leave the game?')) {
+        this.showMainMenu();
+      }
+      return;
+    }
+    const message = 'Leave the game? You can resume it from the main menu. ' +
+      'If you do not return within 15 minutes, your opponent wins.';
+    if (confirm(message)) {
+      // Keep the session so the menu offers to resume; the server stops
+      // sending this game's events and starts the opponent's clock
+      if (this.socket && this.currentGameId) {
+        this.socket.emit('leave-game', { gameId: this.currentGameId });
       }
       this.showMainMenu();
     }
