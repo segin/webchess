@@ -1563,8 +1563,9 @@ class WebChessClient {
         message: message
       });
 
-      // Add message immediately to own chat
+      // Add message immediately to own chat (both views, like incoming ones)
       this.addChatMessage(message, 'You', true);
+      this.addMobileChatMessage(message, 'You', true);
 
       // Clear input
       chatInput.value = '';
@@ -1624,7 +1625,8 @@ class WebChessClient {
         message: message
       });
 
-      // Add message to mobile chat
+      // Add to both views: reopening the overlay re-copies the desktop list
+      this.addChatMessage(message, 'You', true);
       this.addMobileChatMessage(message, 'You', true);
       input.value = '';
     }

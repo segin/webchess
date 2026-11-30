@@ -146,7 +146,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Test: 1.e4 Nf6 2.Nf3 Ng8 3.Ng1 Nf6 4.Nf3 Ng8 5.Ng1 is a draw
   - _Audit: medium, rules_
 
-- [ ] 23. Make chat usable on phones
+- [x] 23. Make chat usable on phones
   - Overlay keeps `hidden` (`display:none !important`) while JS toggles `show` (`index.html:173`, `styles.css:102-104,865`, `script.js:1537-1603`); sent messages are lost on reopen
   - Toggle `hidden`; add sent messages to both lists
   - _Audit: medium, client_
