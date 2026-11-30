@@ -1624,6 +1624,11 @@ class ChessGame {
       } else if (this.stateManager.checkThreefoldRepetition()) {
         newStatus = 'draw';
         winner = null;
+      } else if (this.hasInsufficientMaterial()) {
+        // A dead position ends the game even when it arises with a check
+        // (e.g. Bxd5+ leaving king and bishop against king)
+        newStatus = 'draw';
+        winner = null;
       } else {
         // If not checkmate, game continues in check status
         newStatus = 'check';

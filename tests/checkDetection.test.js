@@ -408,6 +408,9 @@ describe('Enhanced Check Detection System', () => {
       game.board[4][4] = { type: 'king', color: 'white' };
       game.board[7][7] = { type: 'king', color: 'black' }; // Black king required
       game.board[2][3] = { type: 'knight', color: 'black' }; // Knight check
+      // Mating material, so the position is not dead (K+N vs K alone is a
+      // draw, check or not)
+      game.board[0][0] = { type: 'rook', color: 'black' };
       game.currentTurn = 'white';
       
       // Check via isInCheck method
