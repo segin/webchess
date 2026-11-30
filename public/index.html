@@ -11,13 +11,6 @@
     <title>WebChess - Online Chess Game</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♔</text></svg>">
     <link rel="stylesheet" href="styles.css">
-    <script>
-        // Cache busting for CSS
-        const cssLink = document.querySelector('link[href="styles.css"]');
-        if (cssLink) {
-            cssLink.href = 'styles.css?v=' + Date.now();
-        }
-    </script>
 </head>
 <body>
     <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -216,71 +209,8 @@
 
     <script src="/socket.io/socket.io.js"></script>
     <script src="shared.bundle.js"></script>
-    <script>
-        // Cache busting for main script
-        const scriptElement = document.createElement('script');
-        scriptElement.src = 'script.js?v=' + Date.now();
-        let webChessInitialized = false;
-        
-        function updateLoadingStatus(message) {
-            const statusElement = document.getElementById('loading-status');
-            if (statusElement) {
-                statusElement.textContent = message;
-            }
-            console.log('Loading:', message);
-        }
-        
-        function showMainMenu() {
-            document.getElementById('loading-screen').classList.add('hidden');
-            document.getElementById('main-menu').classList.remove('hidden');
-            console.log('WebChess fully loaded and ready!');
-        }
-        
-        function initializeWebChess() {
-            if (webChessInitialized) return;
-            
-            updateLoadingStatus('Checking game components...');
-            console.log('Attempting to initialize WebChess...');
-            console.log('WebChessClient type:', typeof WebChessClient);
-            console.log('ChessAI type:', typeof ChessAI);
-            
-            if (typeof WebChessClient === 'function' && typeof ChessAI === 'function') {
-                updateLoadingStatus('Starting game client...');
-                try {
-                    webChessInitialized = true;
-                    new WebChessClient();
-                    updateLoadingStatus('Loading complete!');
-                    setTimeout(showMainMenu, 500); // Brief delay to show completion
-                } catch (error) {
-                    console.error('Error initializing WebChessClient:', error);
-                    updateLoadingStatus('Error loading game. Please refresh.');
-                }
-            } else {
-                updateLoadingStatus('Loading game engine...');
-                setTimeout(initializeWebChess, 200);
-            }
-        }
-        
-        scriptElement.onload = () => {
-            console.log('script.js loaded successfully');
-            updateLoadingStatus('Script loaded, initializing...');
-            // Wait for DOM to be ready, then initialize
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', initializeWebChess);
-            } else {
-                initializeWebChess();
-            }
-        };
-        scriptElement.onerror = (e) => console.error('Failed to load script.js:', e);
-        document.head.appendChild(scriptElement);
-        
-        // Global error handling
-        window.addEventListener('error', (e) => {
-            console.error('JavaScript Error:', e.filename, e.lineno, e.error);
-        });
-        
-        // Initialize loading status
-        updateLoadingStatus('Loading scripts...');
-    </script>
+    <script src="script.js"></script>
+    <!-- No inline scripts: the Content-Security-Policy does not allow them -->
+    <script src="bootstrap.js"></script>
 </body>
 </html>

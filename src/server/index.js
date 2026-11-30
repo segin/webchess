@@ -83,14 +83,29 @@ io.use((socket, next) => {
   next();
 });
 
+app.disable('x-powered-by');
+
+// Only the page's own host may be reached by WebSocket. 'self' covers it in
+// current browsers; the explicit ws:/wss: entries keep older Safari working.
+// The Host header is validated before it is reflected into the policy.
+function connectSources(host) {
+  if (typeof host !== 'string' || !/^[A-Za-z0-9.-]+(:\d{1,5})?$|^\[[0-9A-Fa-f:.]+\](:\d{1,5})?$/.test(host)) {
+    return "'self'";
+  }
+  return `'self' ws://${host} wss://${host}`;
+}
+
 // Baseline security headers (the app may be exposed without the nginx layer)
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
+  // No inline scripts (index.html loads bootstrap.js instead). Styles keep
+  // 'unsafe-inline': the client positions notifications with inline styles.
   res.setHeader('Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
-    "connect-src 'self' ws: wss:; img-src 'self' data:; object-src 'none'; base-uri 'self'");
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+    `connect-src ${connectSources(req.headers.host)}; img-src 'self' data:; ` +
+    "object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
   next();
 });
 
@@ -113,11 +128,10 @@ app.use(express.static(path.join(__dirname, '../../public'), {
 // Health check endpoint (kept minimal: internal runtime details such as
 // memory usage and environment are not disclosed without auth)
 app.get('/health', (req, res) => {
+  // Public endpoint: say only whether the server is up. Uptime and game
+  // counts told an attacker when a crash had restarted the server.
   const health = {
-    status: 'ok',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-    activeGames: gameManager.getActiveGameCount ? gameManager.getActiveGameCount() : 0,
+    status: 'ok'
   };
   
   res.setHeader('Content-Type', 'application/json');
