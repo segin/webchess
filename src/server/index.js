@@ -2,6 +2,7 @@ const express = require('express');
 const http = require('http');
 const socketIo = require('socket.io');
 const path = require('path');
+const crypto = require('crypto');
 const GameManager = require('./gameManager');
 
 const app = express();
@@ -10,11 +11,21 @@ const io = socketIo(server);
 
 const gameManager = new GameManager();
 
+// Session tokens are UUIDs minted by crypto.randomUUID(). Anything else a
+// client presents is discarded: the token is echoed back to the client, and
+// a hostile value (e.g. a deeply nested array) used to crash the process.
+const SESSION_TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isValidSessionToken(token) {
+  return typeof token === 'string' && SESSION_TOKEN_RE.test(token);
+}
+
 // Session middleware for Socket.IO
 io.use((socket, next) => {
-  const { token } = socket.handshake.auth;
-  // Use existing token or generate a new one
-  socket.sessionToken = token || require('crypto').randomUUID();
+  const auth = socket.handshake.auth;
+  const token = auth && typeof auth === 'object' ? auth.token : undefined;
+  // Reuse a well-formed existing token, otherwise issue a new one
+  socket.sessionToken = isValidSessionToken(token) ? token : crypto.randomUUID();
   next();
 });
 

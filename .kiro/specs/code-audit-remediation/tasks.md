@@ -9,7 +9,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 
 ## Phase 1: Critical
 
-- [ ] 1. Validate the Socket.IO handshake session token
+- [x] 1. Validate the Socket.IO handshake session token
   - `src/server/index.js:15-17` accepts `auth.token` of any type and echoes it in `session-token` (`:121`)
   - A deeply nested array token overflows the stack in socket.io-parser `hasBinary` and kills the process (reproduced: one 39 KB frame, exit 1)
   - Accept only UUID-format strings; otherwise issue a fresh `crypto.randomUUID()`
