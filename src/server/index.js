@@ -17,13 +17,35 @@ const io = socketIo(server, { maxHttpBufferSize: MAX_CLIENT_MESSAGE_BYTES });
 
 const gameManager = new GameManager();
 
-// Session tokens are UUIDs minted by crypto.randomUUID(). Anything else a
-// client presents is discarded: the token is echoed back to the client, and
-// a hostile value (e.g. a deeply nested array) used to crash the process.
-const SESSION_TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// Session tokens are minted by this server: a random UUID plus an HMAC of
+// it under a per-process secret, so clients cannot pick their own identity.
+// Anything else a client presents is discarded and a fresh token issued (the
+// token is echoed back, and a hostile value such as a deeply nested array
+// used to crash the process). Games live in memory, so tokens from before a
+// restart have nothing left to identify and are simply replaced.
+const SESSION_SECRET = crypto.randomBytes(32);
+const SESSION_TOKEN_RE = /^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.([A-Za-z0-9_-]{22})$/;
+
+function signSessionId(id) {
+  // 128 bits of HMAC-SHA256, base64url
+  return crypto.createHmac('sha256', SESSION_SECRET).update(id).digest('base64url').slice(0, 22);
+}
+
+function issueSessionToken() {
+  const id = crypto.randomUUID();
+  return `${id}.${signSessionId(id)}`;
+}
 
 function isValidSessionToken(token) {
-  return typeof token === 'string' && SESSION_TOKEN_RE.test(token);
+  if (typeof token !== 'string') return false;
+  const match = SESSION_TOKEN_RE.exec(token);
+  if (!match) return false;
+  return crypto.timingSafeEqual(Buffer.from(signSessionId(match[1])), Buffer.from(match[2]));
+}
+
+// Tokens are bearer credentials: log only a short, non-reversible tag
+function tokenFingerprint(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 8);
 }
 
 // Session middleware for Socket.IO
@@ -31,7 +53,7 @@ io.use((socket, next) => {
   const auth = socket.handshake.auth;
   const token = auth && typeof auth === 'object' ? auth.token : undefined;
   // Reuse a well-formed existing token, otherwise issue a new one
-  socket.sessionToken = isValidSessionToken(token) ? token : crypto.randomUUID();
+  socket.sessionToken = isValidSessionToken(token) ? token : issueSessionToken();
   next();
 });
 
@@ -161,7 +183,7 @@ gameManager.onGameAbandoned = ({ gameId, winner }) => {
 };
 
 io.on('connection', (socket) => {
-  console.log('User connected:', socket.sessionToken);
+  console.log('User connected:', tokenFingerprint(socket.sessionToken));
 
   // Handle player reconnection and connection counting
   gameManager.addConnection(socket.sessionToken);
@@ -374,7 +396,7 @@ io.on('connection', (socket) => {
   });
 
   onEvent(socket, 'disconnect', () => {
-    console.log('User disconnected:', socket.sessionToken);
+    console.log('User disconnected:', tokenFingerprint(socket.sessionToken));
     // Notify opponents before the mappings are torn down
     const gameIds = gameManager.findGamesByPlayer(socket.sessionToken);
     const fullyDisconnected = gameManager.removeConnection(socket.sessionToken);

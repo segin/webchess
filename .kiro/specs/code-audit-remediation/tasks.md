@@ -80,7 +80,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 
 ## Phase 3: Medium
 
-- [ ] 11. Stop logging session tokens; require server-issued tokens
+- [x] 11. Stop logging session tokens; require server-issued tokens
   - Full tokens are logged on connect/disconnect (`index.js:115,303`) and to the browser console (`script.js:39`)
   - Log a short hash only; issue HMAC-signed tokens so clients cannot pick their own identity
   - _Audit: medium, server + client_

@@ -34,6 +34,18 @@ describe('session token reuse', () => {
     expect(harness.socket.lastConnectAuth).toEqual({ token: STORED });
   });
 
+  test('the token is not written to the console', () => {
+    const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      harness = createClient();
+      harness.socket.serverEmit('session-token', { token: ISSUED });
+      const logged = logSpy.mock.calls.flat().map(String).join('\n');
+      expect(logged).not.toContain(ISSUED);
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
   test('a replacement token from the server is used on the next reconnect', () => {
     harness = createClient({ storage: { [TOKEN_KEY]: STORED } });
     // e.g. the stored token was malformed and the server issued a new one

@@ -4,7 +4,8 @@
  */
 const { connectClient, nestedArrayJson } = require('./helpers/rawSocketClient');
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// Server-issued tokens: a UUID plus a 22-character base64url HMAC
+const TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.[A-Za-z0-9_-]{22}$/;
 
 describe('Socket server hostile input', () => {
   let server;
@@ -37,11 +38,37 @@ describe('Socket server hostile input', () => {
   });
 
   describe('handshake session token', () => {
-    test('keeps a well-formed UUID token', async () => {
-      const token = '0b7f5f8e-3c2a-4d1b-9e6f-1a2b3c4d5e6f';
+    // Ask the server for a token, as a first-time visitor would
+    const issueToken = async () => {
+      const client = await connect({});
+      const { token } = await client.waitFor('session-token');
+      client.close();
+      return token;
+    };
+
+    test('keeps a token the server issued', async () => {
+      const token = await issueToken();
+      expect(token).toMatch(TOKEN_RE);
       const client = await connect({ auth: { token } });
       const issued = await client.waitFor('session-token');
       expect(issued.token).toBe(token);
+    });
+
+    test('replaces a client-chosen UUID', async () => {
+      const token = '0b7f5f8e-3c2a-4d1b-9e6f-1a2b3c4d5e6f';
+      const client = await connect({ auth: { token } });
+      const issued = await client.waitFor('session-token');
+      expect(issued.token).not.toContain(token);
+      expect(issued.token).toMatch(TOKEN_RE);
+    });
+
+    test('replaces a token with a forged signature', async () => {
+      const [id] = (await issueToken()).split('.');
+      const forged = `${id}.${'A'.repeat(22)}`;
+      const client = await connect({ auth: { token: forged } });
+      const issued = await client.waitFor('session-token');
+      expect(issued.token).not.toBe(forged);
+      expect(issued.token.startsWith(id)).toBe(false);
     });
 
     test.each([
@@ -51,24 +78,40 @@ describe('Socket server hostile input', () => {
       ['a non-UUID string', '{"token":"not-a-uuid"}'],
       ['an oversized string', JSON.stringify({ token: 'x'.repeat(5000) })],
       ['a shallow nested array', `{"token":${nestedArrayJson(10)}}`]
-    ])('replaces %s with a fresh UUID', async (_label, authJson) => {
+    ])('replaces %s with a fresh token', async (_label, authJson) => {
       const client = await connect({ authJson });
       const issued = await client.waitFor('session-token');
       expect(typeof issued.token).toBe('string');
-      expect(issued.token).toMatch(UUID_RE);
+      expect(issued.token).toMatch(TOKEN_RE);
     });
 
-    test('issues a UUID when no auth is sent', async () => {
+    test('issues a token when no auth is sent', async () => {
       const client = await connect({ authJson: '' });
       const issued = await client.waitFor('session-token');
-      expect(issued.token).toMatch(UUID_RE);
+      expect(issued.token).toMatch(TOKEN_RE);
     });
 
     test('replaces a deeply nested token that fits the message limit', async () => {
       const attacker = await connect({ authJson: `{"token":${nestedArrayJson(3500)}}` });
       const issued = await attacker.waitFor('session-token');
-      expect(issued.token).toMatch(UUID_RE);
+      expect(issued.token).toMatch(TOKEN_RE);
     });
+  });
+
+  test('logs never contain the session token', async () => {
+    const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const client = await connect({});
+      const { token } = await client.waitFor('session-token');
+      client.close();
+      await new Promise(resolve => setTimeout(resolve, 100)); // let disconnect log
+      const logged = logSpy.mock.calls.flat().map(String).join('\n');
+      expect(logged).toContain('User connected:');
+      expect(logged).not.toContain(token);
+      expect(logged).not.toContain(token.split('.')[0]);
+    } finally {
+      logSpy.mockRestore();
+    }
   });
 
   describe('transport limits and handler errors', () => {
@@ -113,8 +156,8 @@ describe('Socket server hostile input', () => {
 
   describe('rate limits', () => {
     test('reconnecting with the same token does not reset the action budget', async () => {
-      const token = '7c1e4b2a-9d3f-4a6b-8c5d-2e1f0a9b8c7d';
-      const first = await connect({ auth: { token } });
+      const first = await connect({});
+      const { token } = await first.waitFor('session-token');
       // actionRateLimit allows 5 host-game events per 5 s
       const seen = new Set();
       for (let i = 0; i < 5; i++) {

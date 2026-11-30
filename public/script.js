@@ -40,7 +40,7 @@ class WebChessClient {
       this.socket.on('session-token', data => {
         this.sessionToken = data.token;
         localStorage.setItem('webchess_session_token', data.token);
-        console.log('Session token persisted:', data.token);
+        console.log('Session token persisted');
       });
     } catch (error) {
       console.error('Socket.IO not available:', error);
