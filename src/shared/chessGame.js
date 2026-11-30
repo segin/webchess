@@ -3580,15 +3580,35 @@ class ChessGame {
 
     if (errors.length === 0 && state) {
       try {
-        this.board = state.board;
+        // Copy what we keep, so later moves don't mutate the caller's state
+        this.board = state.board.map(row => row.map(piece => (piece ? { ...piece } : null)));
         this.currentTurn = state.currentTurn;
-        this.gameStatus = state.gameStatus || 'active';
-        this.castlingRights = state.castlingRights || this.getDefaultCastlingRights();
-        this.enPassantTarget = state.enPassantTarget || null;
-        this.moveHistory = state.moveHistory || [];
+        this.stateManager.currentTurn = state.currentTurn;
+        this.gameStatus = state.gameStatus || state.status || 'active';
+        this.winner = state.winner || null;
+        const rights = state.castlingRights || this.getDefaultCastlingRights();
+        this.castlingRights = { white: { ...rights.white }, black: { ...rights.black } };
+        this.enPassantTarget = state.enPassantTarget ? { ...state.enPassantTarget } : null;
+        this.moveHistory = Array.isArray(state.moveHistory) ? [...state.moveHistory] : [];
+        this.halfMoveClock = Number.isInteger(state.halfMoveClock) && state.halfMoveClock >= 0 ? state.halfMoveClock : 0;
+        this.fullMoveNumber = Number.isInteger(state.fullMoveNumber) && state.fullMoveNumber >= 1 ? state.fullMoveNumber : 1;
 
-        // Rebuild piece locations cache
+        // Rebuild piece locations cache (and the incremental board score)
         this._rebuildPieceLocations(this.board);
+
+        // Check status follows from the board
+        this.inCheck = this.isInCheck(this.currentTurn);
+        this.checkDetails = this.inCheck && state.checkDetails ? { ...state.checkDetails } : null;
+
+        // Repetition history: refill in place - the state manager and this
+        // game share the array, so it must never be replaced
+        const history = this.stateManager.positionHistory;
+        history.length = 0;
+        if (Array.isArray(state.positionHistory) && state.positionHistory.every(p => typeof p === 'string')) {
+          history.push(...state.positionHistory);
+        } else {
+          history.push(this.stateManager.getPositionKey(this.getGameStateForSnapshot()));
+        }
 
         return {
           success: true,
