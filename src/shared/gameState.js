@@ -3,6 +3,10 @@
  * Handles comprehensive game state tracking, validation, and updates
  */
 
+// Math.random().toString(36) has as many digits as the number needs (0.5 is
+// "0.i"), so a slice of it can come up short: pad to keep IDs a fixed length
+const randomBase36 = length => Math.random().toString(36).slice(2, 2 + length).padEnd(length, '0');
+
 class GameStateManager {
   constructor() {
     this.stateVersion = 1;
@@ -22,7 +26,7 @@ class GameStateManager {
    * @returns {string} Unique game identifier
    */
   generateGameId() {
-    return 'game_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+    return 'game_' + Date.now() + '_' + randomBase36(9);
   }
 
   /**
@@ -1049,7 +1053,7 @@ class GameStateManager {
    */
   createStateCheckpoint(gameState) {
     return {
-      id: `checkpoint_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      id: `checkpoint_${Date.now()}_${randomBase36(9)}`,
       timestamp: Date.now(),
       state: this.serializeGameState(gameState),
       metadata: {

@@ -3,6 +3,10 @@
  * Provides centralized error management with categorization, codes, and recovery mechanisms
  */
 
+// Math.random().toString(36) has as many digits as the number needs (0.5 is
+// "0.i"), so a slice of it can come up short: pad to keep IDs a fixed length
+const randomBase36 = length => Math.random().toString(36).slice(2, 2 + length).padEnd(length, '0');
+
 class ChessErrorHandler {
   constructor() {
     this.errorCategories = {
@@ -515,7 +519,7 @@ class ChessErrorHandler {
    * @returns {string} Unique error identifier
    */
   generateErrorId() {
-    return 'err_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+    return 'err_' + Date.now() + '_' + randomBase36(6);
   }
 
   /**

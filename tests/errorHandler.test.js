@@ -414,6 +414,16 @@ describe('ChessErrorHandler', () => {
       expect(id2).toMatch(/^err_\d+_[a-z0-9]{6}$/);
       expect(id1).not.toBe(id2);
     });
+
+    test('error IDs keep their length when the random number has few base-36 digits', () => {
+      // 0.5 is "0.i" in base 36: one digit where six are taken
+      const spy = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+      try {
+        expect(errorHandler.generateErrorId()).toMatch(/^err_\d+_[a-z0-9]{6}$/);
+      } finally {
+        spy.mockRestore();
+      }
+    });
   });
 
   describe('Recovery Actions', () => {

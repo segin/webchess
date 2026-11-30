@@ -24,6 +24,15 @@ describe('GameStateManager', () => {
       expect(id2).toMatch(/^game_\d+_[a-z0-9]{9}$/);
       expect(id1).not.toBe(id2);
     });
+    test('game IDs keep their length when the random number has few base-36 digits', () => {
+      // 0.5 is "0.i" in base 36: one digit where nine are taken
+      const spy = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+      try {
+        expect(stateManager.generateGameId()).toMatch(/^game_\d+_[a-z0-9]{9}$/);
+      } finally {
+        spy.mockRestore();
+      }
+    });
   });
   describe('FEN Position Generation', () => {
     test('should generate FEN for starting position', () => {
