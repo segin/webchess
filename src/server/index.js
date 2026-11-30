@@ -93,23 +93,41 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, '../../public/index.html'));
 });
 
-// Simple per-socket rate limiter: max `limit` events per `windowMs`
+// Rate limiter: max `limit` events per `windowMs` per session identity.
+// Keyed by session token rather than socket, so reconnecting does not
+// reset the budget.
 function createRateLimiter(limit, windowMs) {
-  return function checkRate(socket, eventName) {
-    if (!socket._rateLimits) socket._rateLimits = {};
+  const hits = new Map(); // `${token}:${eventName}` -> recent timestamps
+  function checkRate(socket, eventName) {
+    const key = `${socket.sessionToken}:${eventName}`;
     const now = Date.now();
-    const key = eventName;
-    if (!socket._rateLimits[key]) socket._rateLimits[key] = [];
-    socket._rateLimits[key] = socket._rateLimits[key].filter(t => now - t < windowMs);
-    if (socket._rateLimits[key].length >= limit) return false;
-    socket._rateLimits[key].push(now);
+    const recent = (hits.get(key) || []).filter(t => now - t < windowMs);
+    if (recent.length >= limit) {
+      hits.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    hits.set(key, recent);
     return true;
+  }
+  // Forget identities with no events inside the window
+  checkRate.prune = () => {
+    const now = Date.now();
+    for (const [key, timestamps] of hits) {
+      if (!timestamps.some(t => now - t < windowMs)) hits.delete(key);
+    }
   };
+  return checkRate;
 }
 
 const moveRateLimit = createRateLimiter(30, 10000);    // 30 moves per 10s
 const chatRateLimit = createRateLimiter(10, 5000);     // 10 messages per 5s
 const actionRateLimit = createRateLimiter(5, 5000);    // 5 actions per 5s
+
+const rateLimitPruneTimer = setInterval(() => {
+  [moveRateLimit, chatRateLimit, actionRateLimit].forEach(limiter => limiter.prune());
+}, 60 * 1000);
+rateLimitPruneTimer.unref();
 
 // Register a socket event handler that logs exceptions instead of letting
 // them escape: an uncaught throw in a handler would crash the whole process

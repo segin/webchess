@@ -111,6 +111,29 @@ describe('Socket server hostile input', () => {
     });
   });
 
+  describe('rate limits', () => {
+    test('reconnecting with the same token does not reset the action budget', async () => {
+      const token = '7c1e4b2a-9d3f-4a6b-8c5d-2e1f0a9b8c7d';
+      const first = await connect({ auth: { token } });
+      // actionRateLimit allows 5 host-game events per 5 s
+      const seen = new Set();
+      for (let i = 0; i < 5; i++) {
+        first.emit('host-game');
+        const { gameId } = await first.waitFor('game-created', {
+          predicate: d => !seen.has(d.gameId)
+        });
+        seen.add(gameId);
+        first.emit('resign', { gameId });
+      }
+      first.close();
+
+      const second = await connect({ auth: { token } });
+      await second.waitFor('session-token');
+      second.emit('host-game');
+      await expect(second.waitFor('game-created', { timeout: 300 })).rejects.toThrow(/timed out/);
+    });
+  });
+
   describe('move broadcast', () => {
     // Host (white) and guest (black) in a fresh active game
     const startGame = async () => {

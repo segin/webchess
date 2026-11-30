@@ -38,10 +38,11 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 
 ## Phase 2: High
 
-- [ ] 5. Stop one client from exhausting the global game cap
+- [x] 5. Stop one client from exhausting the global game cap
   - `gameManager.js:293-303` resigning a waiting game frees the slot but keeps the game for 2 h; `index.js:80-95` rate limiter is per socket; chat on ended games refreshes `lastActivity` (`gameManager.js:873`)
   - Delete cancelled (resigned-while-waiting) games immediately; short TTL for ended games; reject chat on non-active games; key action limits by session token, not socket
   - Test: host/resign loop cannot grow `games`; ended games expire; chat on ended game rejected
+  - Fresh identities are still free to mint, so per-IP limits (task 35) remain the backstop
   - _Audit: high, server_
 
 - [ ] 6. Scope game events to the current game and add a leave event

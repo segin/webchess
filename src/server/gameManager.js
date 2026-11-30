@@ -22,6 +22,15 @@ function escapeHTML(str) {
     }
   });
 }
+const DEFAULT_SETTINGS = Object.freeze({
+  maxGamesPerPlayer: 3,
+  maxTotalGames: 1000,
+  gameTimeout: 30 * 60 * 1000,
+  cleanupInterval: 5 * 60 * 1000,
+  // Finished/resigned games are kept briefly (for a reload to see the
+  // result), then removed so they cannot pile up against maxTotalGames
+  endedGameRetention: 10 * 60 * 1000
+});
 class GameManager {
   constructor() {
     this.games = new Map();
@@ -36,12 +45,7 @@ class GameManager {
     this.availableGamesCache = new Map(); // Optimization: Fast lookup for available games
     this.activityList = new Set(); // Optimization: Track game activity for efficient cleanup
 
-    this.settings = {
-      maxGamesPerPlayer: 3,
-      maxTotalGames: 1000,
-      gameTimeout: 30 * 60 * 1000,
-      cleanupInterval: 5 * 60 * 1000
-    };
+    this.settings = { ...DEFAULT_SETTINGS };
 
     // Optional notification hook set by the server: called with
     // ({ gameId, winner }) when a game is abandoned after the
@@ -318,16 +322,24 @@ class GameManager {
         message: 'Game is already over'
       };
     }
-    const wasWaiting = game.status === 'waiting';
+    if (game.status === 'waiting') {
+      // Nobody joined, so this is a cancellation with no winner. Drop the
+      // game now: kept around, cancelled games held places in the global
+      // game cap and a host/cancel loop could fill it in seconds.
+      this.removeGame(gameId);
+      return {
+        success: true,
+        winner: null
+      };
+    }
     const oldStatus = game.status;
     game.status = 'resigned';
+    game.endTime = Date.now();
     this._updateStatusIndex(game.id, oldStatus, 'resigned');
     this._releaseGameSlot(game);
-    // Resigning a game nobody joined just cancels it - there is no winner
-    const winner = wasWaiting ? null : (isHost ? 'black' : 'white');
     return {
       success: true,
-      winner
+      winner: isHost ? 'black' : 'white'
     };
   }
   getGameState(gameId) {
@@ -432,6 +444,14 @@ class GameManager {
       return {
         success: false,
         message: 'Player not in game'
+      };
+    }
+    // Chat belongs to a game in progress; accepting it on ended games also
+    // let a client keep them alive indefinitely by refreshing lastActivity
+    if (game.status !== 'active') {
+      return {
+        success: false,
+        message: 'Game is not active'
       };
     }
 
@@ -913,6 +933,20 @@ class GameManager {
         break;
       }
     }
+
+    // Ended games expire a fixed time after they end, whatever their activity
+    const retention = this.settings.endedGameRetention;
+    for (const status of ['finished', 'resigned']) {
+      const gameIds = this.gamesByStatus.get(status);
+      if (!gameIds) continue;
+      for (const gameId of [...gameIds]) {
+        const game = this.games.get(gameId);
+        if (game && now - (game.endTime || game.lastActivity) > retention) {
+          this.removeGame(gameId);
+          cleaned++;
+        }
+      }
+    }
     return cleaned;
   }
 
@@ -1003,12 +1037,7 @@ class GameManager {
    * Reset settings to defaults
    */
   resetSettings() {
-    this.settings = {
-      maxGamesPerPlayer: 3,
-      maxTotalGames: 1000,
-      gameTimeout: 30 * 60 * 1000,
-      cleanupInterval: 5 * 60 * 1000
-    };
+    this.settings = { ...DEFAULT_SETTINGS };
   }
 
   /**
