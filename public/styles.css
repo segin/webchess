@@ -458,7 +458,8 @@ main {
     background: #dc3545;
 }
 
-.connection-indicator.reconnecting .indicator-dot {
+.connection-indicator.reconnecting .indicator-dot,
+.connection-indicator.connecting .indicator-dot {
     background: #ffc107;
 }
 

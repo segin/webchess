@@ -113,6 +113,8 @@ FakeWorker.instances = [];
  * @param {object} [options]
  * @param {object} [options.storage] - localStorage entries to seed
  * @param {boolean} [options.confirm=true] - answer for window.confirm()
+ * @param {boolean} [options.blockStorage] - make localStorage throw on access
+ * @param {boolean} [options.noSocketIO] - simulate the Socket.IO script failing to load
  * @returns {{window, document, client, socket: FakeSocket, sockets: FakeSocket[], workers: FakeWorker[], alerts: string[], confirms: string[]}}
  */
 function createClient(options = {}) {
@@ -127,12 +129,23 @@ function createClient(options = {}) {
   Object.entries(options.storage || {}).forEach(([key, value]) => {
     window.localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
   });
+  if (options.blockStorage) {
+    // As when the browser refuses site data: every access throws
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new window.DOMException('The operation is insecure.', 'SecurityError');
+      }
+    });
+  }
 
-  window.io = socketOptions => {
-    const socket = new FakeSocket(socketOptions);
-    harness.sockets.push(socket);
-    return socket;
-  };
+  if (!options.noSocketIO) {
+    window.io = socketOptions => {
+      const socket = new FakeSocket(socketOptions);
+      harness.sockets.push(socket);
+      return socket;
+    };
+  }
   FakeWorker.instances = harness.workers;
   window.Worker = FakeWorker;
   window.alert = message => harness.alerts.push(String(message));

@@ -31,27 +31,50 @@ class WebChessClient {
     this.initializeSocket();
     this.initializeEventListeners();
     this.setupSocketListeners();
+    if (!this.socket) this.updateConnectionStatus('disconnected');
     this.loadSessionFromStorage();
   }
 
   initializeSocket() {
+    // Storage can be blocked (privacy settings, some embedded browsers).
+    // Multiplayer still works; the session just won't survive a reload.
     try {
       this.sessionToken = localStorage.getItem('webchess_session_token');
+    } catch (error) {
+      console.warn('Session storage unavailable:', error);
+      this.sessionToken = null;
+    }
+    if (typeof io !== 'function') {
+      console.error('Socket.IO client not loaded');
+      this.socket = null;
+      return;
+    }
+    try {
       // socket.io-client re-sends `auth` on every reconnect. A function is
       // re-evaluated each time, so the token the server issued (not the
       // null a first visit starts with) is what identifies us afterwards.
       this.socket = io({
         auth: cb => cb({ token: this.sessionToken })
       });
-      this.socket.on('session-token', data => {
-        this.sessionToken = data.token;
+    } catch (error) {
+      console.error('Could not create the server connection:', error);
+      this.socket = null;
+      return;
+    }
+    this.socket.on('session-token', data => {
+      this.sessionToken = data.token;
+      try {
         localStorage.setItem('webchess_session_token', data.token);
         console.log('Session token persisted');
-      });
-    } catch (error) {
-      console.error('Socket.IO not available:', error);
-      this.socket = null;
-    }
+      } catch (error) {
+        console.warn('Unable to persist the session token:', error);
+      }
+    });
+  }
+
+  // Shown when multiplayer is attempted without a server connection object
+  showNoServerMessage() {
+    this.showStatusMessage("Can't reach the game server. Check your connection and reload the page.", '#ff4444');
   }
 
   initializeEventListeners() {
@@ -217,6 +240,10 @@ class WebChessClient {
       this.updateConnectionStatus('connected');
     });
     this.socket.on('disconnect', () => {
+      this.updateConnectionStatus('disconnected');
+    });
+    // The server could not be reached (socket.io keeps retrying)
+    this.socket.on('connect_error', () => {
       this.updateConnectionStatus('disconnected');
     });
     // Socket.IO v4: 'reconnect' fires on the Manager, not the Socket
@@ -486,9 +513,12 @@ class WebChessClient {
   }
 
   hostGame() {
+    if (!this.socket) {
+      this.showNoServerMessage();
+      return;
+    }
     if (!this.confirmEndingCurrentGame()) return;
     this.resignFromPreviousGame();
-    if (!this.socket) return;
     this.socket.emit('host-game');
   }
 
@@ -504,6 +534,10 @@ class WebChessClient {
   joinGame() {
     const gameId = document.getElementById('game-id-input').value.trim().toUpperCase();
     if (gameId.length === 6) {
+      if (!this.socket) {
+        this.showNoServerMessage();
+        return;
+      }
       const savedGameId = !this.isPracticeMode ? this.currentGameId : null;
       // Joining the saved game itself is a rejoin, not a reason to resign it
       if (savedGameId && savedGameId !== gameId) {
