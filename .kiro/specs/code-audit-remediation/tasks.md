@@ -211,3 +211,9 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - `makeAIMove`, `stepAI` and practice resume only continued when `gameStatus === 'active'`; the engine reports `'check'` for a position in check, so after e.g. 1.e4 f6 2.Qh5+ the computer never replied
   - Treat `'check'` as in progress (`isPracticeGameInProgress()`)
   - _Found: client, while working on tasks 25-27_
+
+- [x] 59. `npm test` exits 0 even when tests fail, so CI's test jobs cannot fail
+  - `tests/utils/globalSetup.js` called `ResourceManager.initialize()`, which wraps `setTimeout` to `unref()` every timer - in Jest's main process, where no test timers run. `globalTeardown`'s final sleep was unref'd too, so Node exited with code 0 before Jest set the failure code
+  - Proof: on da668a9 (7 failing tests) every `Test (Node ...)` CI job reported success; also affects the Dependabot auto-merge gate (`npm test`)
+  - Stop patching timers in the main process; signal handlers exit 130/143 instead of 0
+  - _Found: test infrastructure, while working on task 36_
