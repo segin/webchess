@@ -1,6 +1,13 @@
 const ChessAI = require('../src/shared/chessAI');
 const ChessGame = require('../src/shared/chessGame');
 
+// Independent copy of a game (loadFromState copies everything it keeps)
+function copyGame(game) {
+  const copy = new ChessGame();
+  copy.loadFromState(game.getGameState());
+  return copy;
+}
+
 describe('ChessAI - Comprehensive Test Suite', () => {
   let ai;
   let game;
@@ -33,12 +40,12 @@ describe('ChessAI - Comprehensive Test Suite', () => {
       expect(ai.pieceValues.king).toBe(10000);
     });
 
-    test('should have position value tables for all piece types', () => {
-      const pieceTypes = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
-      pieceTypes.forEach(pieceType => {
-        expect(ai.positionValues[pieceType]).toBeDefined();
-        expect(ai.positionValues[pieceType]).toHaveLength(8);
-        ai.positionValues[pieceType].forEach(row => {
+    test('should have 8x8 piece-square tables for all piece types', () => {
+      // Positional scoring is done by the engine's incremental boardScore
+      const tables = require('../src/shared/evaluationConstants');
+      ['PAWN_PST', 'KNIGHT_PST', 'BISHOP_PST', 'ROOK_PST', 'QUEEN_PST', 'KING_MIDGAME_PST'].forEach(name => {
+        expect(tables[name]).toHaveLength(8);
+        tables[name].forEach(row => {
           expect(row).toHaveLength(8);
         });
       });
@@ -328,8 +335,8 @@ describe('ChessAI - Comprehensive Test Suite', () => {
       expect(easyMove).toBeTruthy();
       expect(hardMove).toBeTruthy();
       
-      const testGame1 = easyAI.cloneGame(game);
-      const testGame2 = hardAI.cloneGame(game);
+      const testGame1 = copyGame(game);
+      const testGame2 = copyGame(game);
       
       const easyResult = testGame1.makeMove(easyMove);
       const hardResult = testGame2.makeMove(hardMove);
@@ -351,7 +358,7 @@ describe('ChessAI - Comprehensive Test Suite', () => {
       
       difficulties.forEach(difficulty => {
         const testAI = new ChessAI(difficulty);
-        const testGame = testAI.cloneGame(game);
+        const testGame = copyGame(game);
         const move = testAI.getBestMove(testGame);
         
         expect(move).toBeTruthy();
@@ -586,29 +593,6 @@ describe('ChessAI - Comprehensive Test Suite', () => {
       
       const moves = ai.getAllValidMoves(game, 'white');
       expect(Array.isArray(moves)).toBe(true);
-    });
-
-    test('should clone game state correctly', () => {
-      const clonedGame = ai.cloneGame(game);
-      
-      expect(clonedGame).not.toBe(game);
-      expect(clonedGame.currentTurn).toBe(game.currentTurn);
-      expect(clonedGame.gameStatus).toBe(game.gameStatus);
-      expect(clonedGame.board).not.toBe(game.board);
-      expect(clonedGame.board.length).toBe(8);
-      expect(clonedGame.board[0].length).toBe(8);
-    });
-
-    test('should handle deep cloning of complex game states', () => {
-      // Make some moves to create complex state
-      game.makeMove({ from: { row: 6, col: 4 }, to: { row: 4, col: 4 } });
-      game.makeMove({ from: { row: 1, col: 4 }, to: { row: 3, col: 4 } });
-      
-      const clonedGame = ai.cloneGame(game);
-      
-      expect(clonedGame.moveHistory.length).toBe(game.moveHistory.length);
-      expect(clonedGame.castlingRights).toEqual(game.castlingRights);
-      expect(clonedGame.enPassantTarget).toEqual(game.enPassantTarget);
     });
   });
 

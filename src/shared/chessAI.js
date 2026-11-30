@@ -1,13 +1,4 @@
-const ChessGame = require('./chessGame');
-const {
-  PIECE_VALUES,
-  PAWN_PST,
-  KNIGHT_PST,
-  BISHOP_PST,
-  ROOK_PST,
-  QUEEN_PST,
-  KING_MIDGAME_PST
-} = require('./evaluationConstants');
+const { PIECE_VALUES } = require('./evaluationConstants');
 
 // The transposition table lives as long as the AI instance (a whole practice
 // game in the web worker). Clear it before a search once it grows past this.
@@ -17,16 +8,9 @@ class ChessAI {
   constructor(difficulty = 'medium') {
     this.difficulty = difficulty;
     this.maxDepth = this.getMaxDepth(difficulty);
+    // Piece values for move ordering; positional scoring lives in the
+    // engine's incremental boardScore (evaluationConstants piece-square tables)
     this.pieceValues = PIECE_VALUES;
-
-    this.positionValues = {
-      pawn: PAWN_PST,
-      knight: KNIGHT_PST,
-      bishop: BISHOP_PST,
-      rook: ROOK_PST,
-      queen: QUEEN_PST,
-      king: KING_MIDGAME_PST
-    };
 
     // Initialize required tables
     this.zobristTable = this.initZobrist();
@@ -501,13 +485,6 @@ class ChessAI {
     return score;
   }
   
-  getPositionValue(piece, row, col) {
-    const table = this.positionValues[piece.type];
-    if (!table) return 0;
-    
-    const adjustedRow = piece.color === 'white' ? 7 - row : row;
-    return table[adjustedRow][col];
-  }
   
   /**
    * Moves available to `color` ignoring whether they leave the king in check.
@@ -619,65 +596,6 @@ class ChessAI {
              move1.to.col === move2.to.col;
   }
   
-  cloneGame(chessGame) {
-    const newGame = new ChessGame({ isClone: true });
-    
-    // Copy board state
-    const newBoard = new Array(8);
-    for (let r = 0; r < 8; r++) {
-      const row = chessGame.board[r];
-      const newRow = new Array(8);
-      for (let c = 0; c < 8; c++) {
-        const piece = row[c];
-        newRow[c] = piece ? { type: piece.type, color: piece.color } : null;
-      }
-      newBoard[r] = newRow;
-    }
-    newGame.board = newBoard;
-    
-    // Rebuild piece locations cache for the new board
-    // Optimize: shallow copy the arrays if they exist on source
-    if (chessGame.pieceLocations) {
-      newGame.pieceLocations = {
-        white: [...chessGame.pieceLocations.white],
-        black: [...chessGame.pieceLocations.black]
-      };
-    } else {
-      newGame._rebuildPieceLocations();
-    }
-    
-    // Copy game state
-    newGame.currentTurn = chessGame.currentTurn;
-    newGame.gameStatus = chessGame.gameStatus;
-    newGame.winner = chessGame.winner;
-    newGame.inCheck = chessGame.inCheck;
-    
-    // Copy move history (shallow copy to prevent deep recursion)
-    newGame.moveHistory = [...chessGame.moveHistory];
-    
-    // Copy castling rights - use shallow copy for performance instead of JSON.parse/stringify
-    newGame.castlingRights = {
-      white: { ...chessGame.castlingRights.white },
-      black: { ...chessGame.castlingRights.black }
-    };
-    
-    // Copy en passant target
-    newGame.enPassantTarget = chessGame.enPassantTarget ? { ...chessGame.enPassantTarget } : null;
-    
-    // Copy move counters
-    newGame.halfMoveClock = chessGame.halfMoveClock;
-    newGame.fullMoveNumber = chessGame.fullMoveNumber;
-    
-    // Copy board score
-    newGame.boardScore = chessGame.boardScore;
-
-    // Copy additional state if it exists
-    if (chessGame.checkDetails) {
-      newGame.checkDetails = { ...chessGame.checkDetails };
-    }
-    
-    return newGame;
-  }
   
   isMaximizing(color) {
     return color === 'white';
