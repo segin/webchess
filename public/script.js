@@ -28,13 +28,15 @@ class WebChessClient {
 
   initializeSocket() {
     try {
-      const token = localStorage.getItem('webchess_session_token');
+      this.sessionToken = localStorage.getItem('webchess_session_token');
+      // socket.io-client re-sends `auth` on every reconnect. A function is
+      // re-evaluated each time, so the token the server issued (not the
+      // null a first visit starts with) is what identifies us afterwards.
       this.socket = io({
-        auth: {
-          token
-        }
+        auth: cb => cb({ token: this.sessionToken })
       });
       this.socket.on('session-token', data => {
+        this.sessionToken = data.token;
         localStorage.setItem('webchess_session_token', data.token);
         console.log('Session token persisted:', data.token);
       });

@@ -29,7 +29,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Test: an oversized frame is rejected; a throwing handler does not take down the server
   - _Audit: critical/low, server_
 
-- [ ] 4. Reuse the issued session token on reconnect
+- [x] 4. Reuse the issued session token on reconnect
   - `public/script.js:31-40`: on a first visit `io({auth:{token:null}})` is captured and the `session-token` handler never updates `socket.auth`
   - Any reconnect mints a new identity; the player permanently loses their seat
   - Update `this.socket.auth.token` when the token is issued
