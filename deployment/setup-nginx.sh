@@ -9,28 +9,33 @@ set -e
 SUBDOMAIN="chess"
 DOMAIN=""
 CONFIG_NAME="webchess"
+EMAIL=""
+ENABLE_TLS=1
 
 # Source color and formatting functions
 CURRENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$CURRENT_DIR/colors.sh"
 
 print_usage() {
-    echo "${BOLD}Usage:${RESET} $0 -d DOMAIN [-s SUBDOMAIN] [-n CONFIG_NAME]"
+    echo "${BOLD}Usage:${RESET} $0 -d DOMAIN [-s SUBDOMAIN] [-n CONFIG_NAME] [-e EMAIL] [-k]"
     echo ""
     echo "${BOLD}Options:${RESET}"
     echo "  ${CYAN}-d DOMAIN${RESET}      Your domain name (required) - e.g., example.com"
     echo "  ${CYAN}-s SUBDOMAIN${RESET}   Subdomain for WebChess (default: chess) - e.g., chess.example.com"
     echo "  ${CYAN}-n CONFIG_NAME${RESET} Name for nginx config file (default: webchess)"
+    echo "  ${CYAN}-e EMAIL${RESET}       Contact email for the Let's Encrypt certificate (recommended)"
+    echo "  ${CYAN}-k${RESET}             Keep plain HTTP: skip the HTTPS certificate (not recommended;"
+    echo "                 players' session tokens would travel unencrypted)"
     echo "  ${CYAN}-h${RESET}             Show this help message"
     echo ""
     echo "${BOLD}Examples:${RESET}"
-    echo "  ${WHITE}$0 -d example.com${RESET}"
+    echo "  ${WHITE}$0 -d example.com -e admin@example.com${RESET}"
     echo "  ${WHITE}$0 -d example.com -s games${RESET}"
     echo "  ${WHITE}$0 -d mydomain.net -s chess -n my-chess-site${RESET}"
 }
 
 # Parse command line arguments
-while getopts "d:s:n:h" opt; do
+while getopts "d:s:n:e:kh" opt; do
     case $opt in
         d)
             DOMAIN="$OPTARG"
@@ -40,6 +45,12 @@ while getopts "d:s:n:h" opt; do
             ;;
         n)
             CONFIG_NAME="$OPTARG"
+            ;;
+        e)
+            EMAIL="$OPTARG"
+            ;;
+        k)
+            ENABLE_TLS=0
             ;;
         h)
             print_usage
@@ -131,16 +142,48 @@ print_step "Reloading nginx..."
 systemctl reload nginx
 print_success "nginx reloaded"
 
+# HTTPS: the session token is a player's only credential, so it must not
+# travel over plain HTTP. certbot adds the 443 server block, an HTTP->HTTPS
+# redirect and HSTS to the config created above.
+CERTBOT_CMD=(certbot --nginx -d "$FULL_DOMAIN" --redirect --hsts --non-interactive --agree-tos)
+if [ -n "$EMAIL" ]; then
+    CERTBOT_CMD+=(-m "$EMAIL")
+else
+    CERTBOT_CMD+=(--register-unsafely-without-email)
+fi
+
+TLS_ENABLED=0
+if [ "$ENABLE_TLS" -eq 1 ]; then
+    print_step "Obtaining an HTTPS certificate from Let's Encrypt..."
+    if ! command -v certbot &> /dev/null; then
+        print_warning "certbot is not installed. Installing..."
+        apt update
+        apt install -y certbot python3-certbot-nginx
+    fi
+    if "${CERTBOT_CMD[@]}"; then
+        TLS_ENABLED=1
+        print_success "HTTPS enabled (HTTP redirects to HTTPS, HSTS on)"
+    else
+        print_warning "Could not obtain a certificate. Check that DNS for ${FULL_DOMAIN}"
+        print_warning "points to this server and port 80 is reachable, then run:"
+        echo "   ${WHITE}${CERTBOT_CMD[*]}${RESET}"
+    fi
+fi
+
 print_completion_box "Setup Complete!"
 
-echo "${BOLD}${MAGENTA}🌐 WebChess is now accessible at: ${WHITE}http://${FULL_DOMAIN}${RESET}"
+if [ "$TLS_ENABLED" -eq 1 ]; then
+    echo "${BOLD}${MAGENTA}🌐 WebChess is now accessible at: ${WHITE}https://${FULL_DOMAIN}${RESET}"
+else
+    echo "${BOLD}${MAGENTA}🌐 WebChess is now accessible at: ${WHITE}http://${FULL_DOMAIN}${RESET}"
+    echo "${BOLD}${RED}⚠️  HTTPS is NOT enabled: session tokens travel unencrypted.${RESET}"
+    echo "   Enable it with: ${WHITE}${CERTBOT_CMD[*]}${RESET}"
+fi
 echo ""
 
 echo "${BOLD}${YELLOW}📋 Next steps:${RESET}"
 echo "${BOLD}1.${RESET} Make sure your DNS points ${WHITE}${FULL_DOMAIN}${RESET} to this server"
 echo "${BOLD}2.${RESET} Test the site: ${WHITE}curl -H 'Host: ${FULL_DOMAIN}' http://localhost${RESET}"
-echo "${BOLD}3.${RESET} Set up SSL certificate:"
-echo "   ${WHITE}certbot --nginx -d ${FULL_DOMAIN}${RESET}"
 echo ""
 
 echo "${BOLD}${YELLOW}📁 Configuration file location:${RESET}"

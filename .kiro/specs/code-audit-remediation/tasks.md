@@ -118,9 +118,10 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Use revalidating cache headers; `location ^~ /socket.io/`
   - _Audit: medium, deployment_
 
-- [ ] 18. Ship HTTPS in the nginx configs
+- [x] 18. Ship HTTPS in the nginx configs
   - Both configs are HTTP-only; tokens travel in cleartext
   - Add a 443 server block with redirect and HSTS; optional certbot in `setup-nginx.sh`
+  - Done as: `setup-nginx.sh` runs `certbot --nginx --redirect --hsts` by default (`-e EMAIL`, opt out with `-k`); templates and installer instructions require the certbot step
   - _Audit: medium, deployment_
 
 - [ ] 19. Don't let the service user own its code
