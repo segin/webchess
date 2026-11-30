@@ -198,7 +198,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [x] 49. `setup-nginx.sh`: remove the new config when `nginx -t` fails; validate `-d`/`-s` input (`setup-nginx.sh:104-127`)
 - [x] 50. `install.sh --docker`: start the production compose profile (`install.sh:47-51`)
 - [x] 51. `release.yml`: pass `github.ref_name` through `env:` instead of inline `${{ }}` (`release.yml:52-105`) — done with task 20
-- [ ] 52. systemd unit hardening (`CapabilityBoundingSet=`, `PrivateDevices`, `ProtectKernel*`, `RestrictAddressFamilies`, `SystemCallFilter=@system-service`, ...)
+- [x] 52. systemd unit hardening (`CapabilityBoundingSet=`, `PrivateDevices`, `ProtectKernel*`, `RestrictAddressFamilies`, `SystemCallFilter=@system-service`, ...)
 - [ ] 53. Pin GitHub Actions to commit SHAs
 - [ ] 54. Skip the Trivy SARIF upload when the pushed branch no longer exists (Dependabot auto-merge race)
 - [ ] 55. `pr-validation.yml`: make commit-message validation meaningful; report per-step status in the PR comment (`:44-57`)

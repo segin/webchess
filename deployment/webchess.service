@@ -30,6 +30,35 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 RemoveIPC=true
+UMask=0077
+
+# No privileges needed: unprivileged user, port above 1024
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=true
+
+# Kernel and system state are off limits
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+LockPersonality=true
+RestrictRealtime=true
+RestrictNamespaces=true
+
+# Network: IPv4/IPv6 for clients, Unix sockets for journald
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+# System calls a normal service needs, native ABI only
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+SystemCallArchitectures=native
+# MemoryDenyWriteExecute is deliberately not set: V8's JIT needs
+# writable-and-executable memory.
 
 [Install]
 WantedBy=multi-user.target
