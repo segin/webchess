@@ -23,9 +23,9 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Test: extra and nested fields never reach `move-made`
   - _Audit: critical + medium, server_
 
-- [ ] 3. Harden Socket.IO transport limits and handler errors
+- [x] 3. Harden Socket.IO transport limits and handler errors
   - `src/server/index.js:9` uses the default 1 MB `maxHttpBufferSize`
-  - Set `maxHttpBufferSize` to ~16 KB; wrap every socket handler so an exception is logged instead of crashing the process
+  - Set `maxHttpBufferSize` to 8 KB (keeps nesting well under the ~9-12k depth that overflows `hasBinary`); wrap every socket handler so an exception is logged instead of crashing the process
   - Test: an oversized frame is rejected; a throwing handler does not take down the server
   - _Audit: critical/low, server_
 

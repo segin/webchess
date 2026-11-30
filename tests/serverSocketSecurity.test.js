@@ -9,6 +9,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 describe('Socket server hostile input', () => {
   let server;
   let io;
+  let gameManager;
   let port;
   const clients = [];
 
@@ -20,7 +21,7 @@ describe('Socket server hostile input', () => {
 
   beforeAll(done => {
     jest.resetModules();
-    ({ server, io } = require('../src/server/index.js'));
+    ({ server, io, gameManager } = require('../src/server/index.js'));
     server.listen(0, '127.0.0.1', () => {
       port = server.address().port;
       done();
@@ -63,16 +64,50 @@ describe('Socket server hostile input', () => {
       expect(issued.token).toMatch(UUID_RE);
     });
 
-    test('a deeply nested token does not crash the server', async () => {
-      // 20,000 levels overflowed socket.io-parser's recursive hasBinary()
-      // when the token was echoed back, killing the process
-      const attacker = await connect({ authJson: `{"token":${nestedArrayJson(20000)}}` });
+    test('replaces a deeply nested token that fits the message limit', async () => {
+      const attacker = await connect({ authJson: `{"token":${nestedArrayJson(3500)}}` });
       const issued = await attacker.waitFor('session-token');
       expect(issued.token).toMatch(UUID_RE);
+    });
+  });
 
-      // The server keeps serving other clients
+  describe('transport limits and handler errors', () => {
+    test('an oversized frame closes only that connection', async () => {
+      // 20,000 levels (~40 KB) overflowed socket.io-parser's recursive
+      // hasBinary() when echoed back; it now exceeds maxHttpBufferSize
+      await expect(
+        connectClient(port, { authJson: `{"token":${nestedArrayJson(20000)}}` })
+      ).rejects.toThrow();
+
       const bystander = await connect({});
       await expect(bystander.waitFor('session-token')).resolves.toHaveProperty('token');
+    });
+
+    test('an oversized event closes the connection without crashing the server', async () => {
+      const client = await connect({});
+      await client.waitFor('session-token');
+      client.emit('chat-message', { gameId: 'ABCDEF', message: 'x'.repeat(10 * 1024) });
+      await client.waitForClose();
+
+      const bystander = await connect({});
+      await expect(bystander.waitFor('session-token')).resolves.toHaveProperty('token');
+    });
+
+    test('an exception in a handler is contained', async () => {
+      const spy = jest.spyOn(gameManager, 'createGame')
+        .mockImplementationOnce(() => { throw new Error('boom'); });
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const client = await connect({});
+        client.emit('host-game');
+        // The same connection keeps working after the handler threw
+        client.emit('host-game');
+        await expect(client.waitFor('game-created')).resolves.toHaveProperty('gameId');
+        expect(errorSpy).toHaveBeenCalledWith("Error handling 'host-game':", expect.any(Error));
+      } finally {
+        spy.mockRestore();
+        errorSpy.mockRestore();
+      }
     });
   });
 
@@ -98,7 +133,7 @@ describe('Socket server hostile input', () => {
           // Spoofed metadata and padding the client should not be able to relay
           piece: 'queen',
           captured: 'king',
-          pad: 'x'.repeat(10000)
+          pad: 'x'.repeat(2000)
         }
       });
       const { move } = await guest.waitFor('move-made');
@@ -127,9 +162,9 @@ describe('Socket server hostile input', () => {
       expect(move).toMatchObject({ piece: 'knight', captured: 'pawn' });
     });
 
-    test('a deeply nested field on a legal move does not crash the server', async () => {
+    test('a deeply nested field on a legal move is not relayed', async () => {
       const { host, guest, gameId } = await startGame();
-      const junk = nestedArrayJson(20000);
+      const junk = nestedArrayJson(3500);
       host.sendRaw(
         `42["make-move",{"gameId":"${gameId}","move":{"from":{"row":6,"col":4},` +
         `"to":{"row":4,"col":4},"junk":${junk}}}]`

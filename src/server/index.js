@@ -7,7 +7,13 @@ const GameManager = require('./gameManager');
 
 const app = express();
 const server = http.createServer(app);
-const io = socketIo(server);
+
+// Largest legitimate client message is a 200-character chat line (<1 KB).
+// The cap keeps hostile payloads small: oversized frames close the
+// connection, and nesting is limited to depths that recursive walkers
+// (e.g. socket.io-parser's hasBinary) handle without overflowing.
+const MAX_CLIENT_MESSAGE_BYTES = 8 * 1024;
+const io = socketIo(server, { maxHttpBufferSize: MAX_CLIENT_MESSAGE_BYTES });
 
 const gameManager = new GameManager();
 
@@ -105,6 +111,19 @@ const moveRateLimit = createRateLimiter(30, 10000);    // 30 moves per 10s
 const chatRateLimit = createRateLimiter(10, 5000);     // 10 messages per 5s
 const actionRateLimit = createRateLimiter(5, 5000);    // 5 actions per 5s
 
+// Register a socket event handler that logs exceptions instead of letting
+// them escape: an uncaught throw in a handler would crash the whole process
+// and drop every in-memory game.
+function onEvent(socket, eventName, handler) {
+  socket.on(eventName, (...args) => {
+    try {
+      handler(...args);
+    } catch (error) {
+      console.error(`Error handling '${eventName}':`, error);
+    }
+  });
+}
+
 // Periodically remove games idle past the inactivity window (finished and
 // abandoned-waiting games are otherwise never reclaimed)
 const cleanupTimer = setInterval(() => {
@@ -131,7 +150,7 @@ io.on('connection', (socket) => {
   // Send the session token back to the client for persistence
   socket.emit('session-token', { token: socket.sessionToken });
 
-  socket.on('host-game', () => {
+  onEvent(socket, 'host-game', () => {
     if (!actionRateLimit(socket, 'host-game')) return;
     const gameId = gameManager.createGame(socket.sessionToken);
     if (!gameId) {
@@ -142,7 +161,7 @@ io.on('connection', (socket) => {
     socket.emit('game-created', { gameId });
   });
 
-  socket.on('join-game', (data) => {
+  onEvent(socket, 'join-game', (data) => {
     if (!data || typeof data !== 'object') return;
     if (!actionRateLimit(socket, 'join-game')) return;
     const gameId = typeof data.gameId === 'string' ? data.gameId.toUpperCase() : null;
@@ -174,7 +193,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('make-move', (data) => {
+  onEvent(socket, 'make-move', (data) => {
     if (!data || typeof data !== 'object') return;
     if (!moveRateLimit(socket, 'make-move')) return;
     const gameId = typeof data.gameId === 'string' ? data.gameId.toUpperCase() : null;
@@ -209,7 +228,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('resign', (data) => {
+  onEvent(socket, 'resign', (data) => {
     if (!data || typeof data !== 'object') return;
     if (!actionRateLimit(socket, 'resign')) return;
     const gameId = typeof data.gameId === 'string' ? data.gameId.toUpperCase() : null;
@@ -231,7 +250,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('chat-message', (data) => {
+  onEvent(socket, 'chat-message', (data) => {
     if (!data || typeof data !== 'object') return;
     if (!chatRateLimit(socket, 'chat-message')) return;
     const gameId = typeof data.gameId === 'string' ? data.gameId.toUpperCase() : null;
@@ -255,7 +274,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('get-chat-history', (data) => {
+  onEvent(socket, 'get-chat-history', (data) => {
     if (!data || typeof data !== 'object') return;
     const gameId = typeof data.gameId === 'string' ? data.gameId.toUpperCase() : null;
 
@@ -273,7 +292,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('validate-session', (data) => {
+  onEvent(socket, 'validate-session', (data) => {
     if (!data || typeof data !== 'object') {
       socket.emit('session-validation', { valid: false });
       return;
@@ -311,7 +330,7 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('disconnect', () => {
+  onEvent(socket, 'disconnect', () => {
     console.log('User disconnected:', socket.sessionToken);
     // Notify opponents before the mappings are torn down
     const gameIds = gameManager.findGamesByPlayer(socket.sessionToken);

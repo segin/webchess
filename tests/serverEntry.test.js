@@ -63,7 +63,9 @@ describe('Server Index', () => {
   });
 
   test('should initialize socket.io', () => {
-    expect(socketIoMock).toHaveBeenCalledWith(serverMock);
+    expect(socketIoMock).toHaveBeenCalledWith(serverMock, expect.objectContaining({
+      maxHttpBufferSize: 8 * 1024
+    }));
   });
 
   test('should serve static files', () => {
