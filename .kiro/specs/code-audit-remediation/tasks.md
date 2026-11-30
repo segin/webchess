@@ -101,7 +101,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Resolved by task 2: `move-made` now carries the engine record (correct `piece`/`captured`), which the client formats
   - _Audit: medium, client_
 
-- [ ] 15. Stop timed-out AI searches from poisoning the transposition table
+- [x] 15. Stop timed-out AI searches from poisoning the transposition table
   - `chessAI.js:218,374` return +/-Infinity sentinels on timeout; ancestors store them in the TT, which lives for the whole practice game (introduced by #216)
   - Abort the search without writing TT entries once time is up; bound the TT size
   - Test: no non-finite TT scores after a forced timeout

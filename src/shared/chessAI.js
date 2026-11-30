@@ -9,6 +9,10 @@ const {
   KING_MIDGAME_PST
 } = require('./evaluationConstants');
 
+// The transposition table lives as long as the AI instance (a whole practice
+// game in the web worker). Clear it before a search once it grows past this.
+const MAX_TT_ENTRIES = 100000;
+
 class ChessAI {
   constructor(difficulty = 'medium') {
     this.difficulty = difficulty;
@@ -131,6 +135,10 @@ class ChessAI {
     for(let i=0; i < this.maxDepth + 1; i++) this.killerMoves.push([null, null]);
 
     let bestMove = null;
+
+    if (this.transpositionTable.size > MAX_TT_ENTRIES) {
+      this.transpositionTable.clear();
+    }
     
     // Iterative Deepening
     // Start at depth 1 and increase up to maxDepth
@@ -162,13 +170,14 @@ class ChessAI {
 
         for (const move of rootMoves) {
             this.checkTime();
-            if (this.isTimeUp && currentDepth > 1) {
+            if (this.isTimeUp) {
                 completedDepth = false;
                 break; 
             }
 
             const score = this.minimax(chessGame, move, currentDepth - 1, !this.isMaximizing(color), alpha, beta);
-            if (this.isTimeUp && currentDepth > 1) {
+            if (this.isTimeUp) {
+                // This move's search was cut short: its score means nothing
                 completedDepth = false;
                 break;
             }
@@ -193,6 +202,9 @@ class ChessAI {
         // Simple timeout check above only breaks the root loop.
         if (completedDepth && iterationBestMove) {
             bestMove = iterationBestMove;
+        } else if (!bestMove && iterationBestMove) {
+            // Out of time before any depth completed: best fully searched move
+            bestMove = iterationBestMove;
         }
         
         if (this.isTimeUp) {
@@ -213,9 +225,12 @@ class ChessAI {
     }
   }
 
+  // Once time is up every node returns at once without touching the
+  // transposition, killer or history tables. The returned value is
+  // meaningless and is discarded: callers check isTimeUp after each call.
   minimax(chessGame, move, depth, isMaximizing, alpha, beta) {
     this.checkTime();
-    if (this.isTimeUp) return isMaximizing ? -Infinity : Infinity;
+    if (this.isTimeUp) return 0;
 
     if (depth < 0) return this.evaluatePosition(chessGame);
     
@@ -275,6 +290,7 @@ class ChessAI {
       let maxScore = -Infinity;
       for (const nextMove of orderedMoves) {
         score = this.minimax(chessGame, nextMove, depth - 1, false, alpha, beta);
+        if (this.isTimeUp) break;
         
         if (score > maxScore) {
             maxScore = score;
@@ -303,6 +319,11 @@ class ChessAI {
         }
       }
 
+      if (this.isTimeUp) {
+        chessGame.undoMove({ skipCacheRebuild: true, skipGameEndCheck: true });
+        return 0;
+      }
+
       // Store in Transposition Table
       const flag = maxScore <= originalAlpha ? 'upperbound' : (maxScore >= beta ? 'lowerbound' : 'exact');
       this.transpositionTable.set(hash, {
@@ -318,6 +339,7 @@ class ChessAI {
       let minScore = Infinity;
       for (const nextMove of orderedMoves) {
         score = this.minimax(chessGame, nextMove, depth - 1, true, alpha, beta);
+        if (this.isTimeUp) break;
         
         if (score < minScore) {
             minScore = score;
@@ -346,6 +368,11 @@ class ChessAI {
         }
       }
 
+      if (this.isTimeUp) {
+        chessGame.undoMove({ skipCacheRebuild: true, skipGameEndCheck: true });
+        return 0;
+      }
+
       // Store in Transposition Table
       const flag = minScore <= originalAlpha ? 'upperbound' : (minScore >= beta ? 'lowerbound' : 'exact');
       this.transpositionTable.set(hash, {
@@ -371,7 +398,7 @@ class ChessAI {
   // Quiescence Search to avoid horizon effect on captures
   quiescence(chessGame, alpha, beta, isMaximizing, rootColor) {
     this.checkTime();
-    if (this.isTimeUp) return isMaximizing ? -Infinity : Infinity;
+    if (this.isTimeUp) return 0; // discarded, see minimax
 
     const standPat = this.evaluatePosition(chessGame);
     
@@ -399,6 +426,7 @@ class ChessAI {
         if (result.success) {
            const score = this.quiescence(chessGame, alpha, beta, false, rootColor);
            chessGame.undoMove({ skipCacheRebuild: true, skipGameEndCheck: true });
+           if (this.isTimeUp) return 0;
            
            if (score >= beta) return beta;
            alpha = Math.max(alpha, score);
@@ -412,6 +440,7 @@ class ChessAI {
          if (result.success) {
            const score = this.quiescence(chessGame, alpha, beta, true, rootColor);
            chessGame.undoMove({ skipCacheRebuild: true, skipGameEndCheck: true });
+           if (this.isTimeUp) return 0;
            
            if (score <= alpha) return alpha;
            beta = Math.min(beta, score);
@@ -627,3 +656,4 @@ class ChessAI {
 }
 
 module.exports = ChessAI;
+module.exports.MAX_TT_ENTRIES = MAX_TT_ENTRIES;
