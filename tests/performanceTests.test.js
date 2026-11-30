@@ -811,9 +811,10 @@ describe('Performance Tests - Comprehensive Coverage', () => {
       expect(min).toBeLessThanOrEqual(mean);
       expect(max).toBeGreaterThanOrEqual(mean);
       
-      // Performance should be consistent (low standard deviation relative to mean)
+      // Reported, not asserted: with ten sub-millisecond samples a single GC
+      // pause or JIT tier-up decides the spread (the population CV of ten
+      // samples can reach 3), so a bound here tests the CI runner, not the code
       const coefficientOfVariation = stdDev / mean;
-      expect(coefficientOfVariation).toBeLessThan(2.0); // Less than 200% variation
       
       // Log performance statistics for analysis
       console.log(`Performance Statistics:
