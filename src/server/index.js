@@ -191,8 +191,21 @@ gameManager.onGameDeleted = (gameId) => {
 io.on('connection', (socket) => {
   console.log('User connected:', tokenFingerprint(socket.sessionToken));
 
-  // Handle player reconnection and connection counting
-  gameManager.addConnection(socket.sessionToken);
+  // Handle player reconnection and connection counting. True when this
+  // connection ends a disconnect grace period: the opponent is told once the
+  // player is back in the game (validate-session / rejoin).
+  socket.data.returningFromDisconnect = gameManager.addConnection(socket.sessionToken);
+  socket.data.reconnectNoticeSent = new Set();
+
+  // Tell the opponent only when the player really was gone (disconnected or
+  // left via leave-game), and only once per game for this connection
+  const announceReturn = (gameId, color) => {
+    const wasAway = gameManager.returnToGame(gameId, socket.sessionToken) ||
+      socket.data.returningFromDisconnect;
+    if (!wasAway || socket.data.reconnectNoticeSent.has(gameId)) return;
+    socket.data.reconnectNoticeSent.add(gameId);
+    socket.to(gameId).emit('opponent-reconnected', { gameId, color });
+  };
 
   // Send the session token back to the client for persistence
   socket.emit('session-token', { token: socket.sessionToken });
@@ -225,8 +238,7 @@ io.on('connection', (socket) => {
           color: result.color,
           gameState: gameManager.getGameState(gameId)
         });
-        gameManager.returnToGame(gameId, socket.sessionToken);
-        socket.to(gameId).emit('opponent-reconnected', { gameId, color: result.color });
+        announceReturn(gameId, result.color);
         return;
       }
 
@@ -345,6 +357,8 @@ io.on('connection', (socket) => {
 
   onEvent(socket, 'get-chat-history', (data) => {
     if (!data || typeof data !== 'object') return;
+    // Each reply can carry up to 100 messages: don't let it be an amplifier
+    if (!actionRateLimit(socket, 'get-chat-history')) return;
     const gameId = typeof data.gameId === 'string' ? data.gameId.toUpperCase() : null;
 
     if (!gameId) {
@@ -362,6 +376,7 @@ io.on('connection', (socket) => {
   });
 
   onEvent(socket, 'validate-session', (data) => {
+    if (!actionRateLimit(socket, 'validate-session')) return;
     if (!data || typeof data !== 'object') {
       socket.emit('session-validation', { valid: false });
       return;
@@ -387,11 +402,7 @@ io.on('connection', (socket) => {
     // Re-add the returning socket to the game's room so it receives
     // move/chat/game-end broadcasts again, and resync its state
     socket.join(gameId);
-    gameManager.returnToGame(gameId, socket.sessionToken);
-    socket.to(gameId).emit('opponent-reconnected', {
-      gameId,
-      color: game.host === socket.sessionToken ? 'white' : 'black'
-    });
+    announceReturn(gameId, game.host === socket.sessionToken ? 'white' : 'black');
     socket.emit('session-validation', {
       valid: true,
       gameId: gameId,

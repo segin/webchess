@@ -144,6 +144,42 @@ describe('server game scoping and leave-game', () => {
     }
   });
 
+  describe('reconnect notices and query limits', () => {
+    const settle = () => new Promise(resolve => setTimeout(resolve, 300));
+
+    test('validating a session that never dropped does not notify the opponent', async () => {
+      const { host, guest, gameId } = await startGame();
+      for (let i = 0; i < 20; i++) guest.emit('validate-session', { gameId });
+      await settle();
+      expect(host.events.filter(e => e.name === 'opponent-reconnected')).toHaveLength(0);
+      // ...and the queries themselves are rate limited
+      expect(guest.events.filter(e => e.name === 'session-validation').length).toBeLessThanOrEqual(5);
+    });
+
+    test('a real disconnect and reconnect notifies the opponent once', async () => {
+      const { host, guest, gameId } = await startGame();
+      const { token } = await guest.waitFor('session-token');
+      guest.close();
+      await host.waitFor('opponent-disconnected');
+
+      const back = await connect({ auth: { token } });
+      back.emit('validate-session', { gameId });
+      back.emit('validate-session', { gameId });
+      expect((await back.waitFor('session-validation')).valid).toBe(true);
+      await settle();
+      expect(host.events.filter(e => e.name === 'opponent-reconnected')).toHaveLength(1);
+    });
+
+    test('chat history requests are rate limited', async () => {
+      const { guest, gameId } = await startGame();
+      for (let i = 0; i < 20; i++) guest.emit('get-chat-history', { gameId });
+      await settle();
+      const replies = guest.events.filter(e => e.name === 'chat-history').length;
+      expect(replies).toBeGreaterThan(0);
+      expect(replies).toBeLessThanOrEqual(5);
+    });
+  });
+
   test('leave-game from a non-member is ignored', async () => {
     const { host, gameId } = await startGame();
     const outsider = await connect({});
