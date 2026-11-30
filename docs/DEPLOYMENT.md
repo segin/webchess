@@ -152,12 +152,38 @@ sudo dnf install nginx
 
 ### 2. Create Nginx Configuration
 
-Create `/etc/nginx/sites-available/webchess`:
+Copy `deployment/nginx.conf` to `/etc/nginx/sites-available/webchess`
+(`deployment/setup-nginx.sh` does this and the steps below for you).
+Its contents, for reference:
 
 ```nginx
+# WebChess nginx configuration (manual setup)
+#
+# Replace chess.your-domain.com, then enable HTTPS before exposing the site:
+#   certbot --nginx -d chess.your-domain.com --redirect --hsts
+# certbot adds the 443 server block, the HTTP->HTTPS redirect and HSTS.
+# Do not serve WebChess over plain HTTP: the session token is each player's
+# only credential. deployment/setup-nginx.sh automates all of this.
+
+# Per-IP limits (http context: this file is included inside http {}).
+# Identities are free to mint, so these are the backstop against one
+# client opening floods of connections or games. Zone names must be unique
+# across nginx, so enable only one WebChess site config per server.
+limit_conn_zone $binary_remote_addr zone=webchess_conn:10m;
+# Count only new Engine.IO sessions (requests without ?sid=): established
+# connections and long-polling requests carry a sid and are never throttled.
+map $arg_sid $webchess_handshake_key {
+    ""      $binary_remote_addr;
+    default "";
+}
+limit_req_zone $webchess_handshake_key zone=webchess_handshake:10m rate=2r/s;
+
 server {
     listen 80;
-    server_name your-domain.com www.your-domain.com;
+    server_name chess.your-domain.com;
+
+    # Don't advertise the nginx version
+    server_tokens off;
 
     # Security headers
     add_header X-Frame-Options "SAMEORIGIN" always;
@@ -195,8 +221,12 @@ server {
         proxy_read_timeout 86400;
     }
 
-    # WebSocket support for Socket.IO
-    location /socket.io/ {
+    # WebSocket support for Socket.IO (^~: no regex location may take over)
+    location ^~ /socket.io/ {
+        limit_conn webchess_conn 30;       # concurrent connections per IP
+        limit_req zone=webchess_handshake burst=20 nodelay;
+        limit_conn_status 429;
+        limit_req_status 429;
         proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
@@ -209,16 +239,12 @@ server {
         proxy_read_timeout 86400;
     }
 
-    # Static files caching
-    location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg)$ {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        expires 1y;
-        add_header Cache-Control "public, immutable";
-    }
+    # Static files: no caching override here. The app sends
+    # "Cache-Control: public, max-age=0, must-revalidate" plus ETags for its
+    # JS/CSS, and the page links them by content version (script.js?v=...),
+    # so a deploy reaches every browser at once. (Older versions of this file
+    # cached them for a year as "immutable"; the versioned URLs are what get
+    # browsers holding those copies onto the current client.)
 
     # Deny access to sensitive files
     location ~ /\. {
@@ -247,14 +273,17 @@ sudo systemctl restart nginx
 sudo systemctl enable nginx
 ```
 
-### 4. SSL/HTTPS Setup (Optional but Recommended)
+### 4. SSL/HTTPS Setup (Required)
+
+The session token is each player's only credential, so do not expose
+WebChess over plain HTTP.
 
 ```bash
 # Install certbot
 sudo apt install certbot python3-certbot-nginx
 
 # Get SSL certificate
-sudo certbot --nginx -d your-domain.com -d www.your-domain.com
+sudo certbot --nginx -d chess.your-domain.com --redirect --hsts
 
 # Auto-renewal is typically set up automatically
 # Test auto-renewal
