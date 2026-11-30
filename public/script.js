@@ -1,4 +1,14 @@
 // vim: sw=4 ts=4 et fenc=utf-8 ft=javascript
+
+// The query string this file was loaded with: the server gives every client
+// file a content-versioned URL ("script.js?v=<version>", see
+// src/server/clientAssets.js) so browsers holding year-old cached copies fetch
+// the current ones. The AI worker is started with the same query, and passes
+// it on to shared.bundle.js.
+const ASSET_QUERY = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src)
+  ? new URL(document.currentScript.src).search
+  : '';
+
 class WebChessClient {
   constructor() {
     this.socket = null;
@@ -668,7 +678,7 @@ class WebChessClient {
   }
 
   createAIWorker(color) {
-    const worker = new Worker('aiWorker.js');
+    const worker = new Worker('aiWorker.js' + ASSET_QUERY);
     worker.postMessage({
       type: 'INIT',
       data: {

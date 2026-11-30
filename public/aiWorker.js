@@ -1,4 +1,6 @@
-importScripts('/shared.bundle.js');
+// Same version query the page started this worker with (see script.js), so
+// a browser holding an old cached shared.bundle.js fetches the current one
+importScripts('/shared.bundle.js' + ((self.location && self.location.search) || ''));
 
 self.onerror = function(error) {
     self.postMessage({

@@ -29,6 +29,7 @@ module.exports = [
         navigator: 'readonly',
         io: 'readonly',
         Worker: 'readonly',
+        URL: 'readonly', // a global in Node too
         // Provided by shared.bundle.js (built from src/shared/browser-entry.js)
         ChessGame: 'readonly',
         ChessAI: 'readonly',

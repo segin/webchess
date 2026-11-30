@@ -115,6 +115,7 @@ FakeWorker.instances = [];
  * @param {boolean} [options.confirm=true] - answer for window.confirm()
  * @param {boolean} [options.blockStorage] - make localStorage throw on access
  * @param {boolean} [options.noSocketIO] - simulate the Socket.IO script failing to load
+ * @param {string} [options.scriptQuery] - query string script.js is loaded with (e.g. '?v=abc')
  * @returns {{window, document, client, socket: FakeSocket, sockets: FakeSocket[], workers: FakeWorker[], alerts: string[], confirms: string[]}}
  */
 function createClient(options = {}) {
@@ -156,7 +157,13 @@ function createClient(options = {}) {
   window.console = console;
 
   window.eval(readPublic('shared.bundle.js'));
+  // As the browser runs it: document.currentScript is script.js while it executes
+  Object.defineProperty(window.document, 'currentScript', {
+    configurable: true,
+    get: () => ({ src: `http://localhost/script.js${options.scriptQuery || ''}` })
+  });
   window.eval(readPublic('script.js'));
+  delete window.document.currentScript;
   harness.client = new window.WebChessClient();
   harness.socket = harness.sockets[0];
   harness.close = () => window.close();

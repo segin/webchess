@@ -1,8 +1,8 @@
 /* global WebChessClient */
 // Starts the WebChess client once its scripts have loaded and reveals the
 // main menu. Kept out of index.html so the Content-Security-Policy can
-// forbid inline scripts. (Caching needs no busting: the server sends
-// "Cache-Control: max-age=0, must-revalidate" with ETags for these files.)
+// forbid inline scripts. (The server serves the page with content-versioned
+// script URLs, see src/server/clientAssets.js.)
 (function () {
     let webChessInitialized = false;
 

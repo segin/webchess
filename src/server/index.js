@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { URL } = require('url');
 const GameManager = require('./gameManager');
+const { buildIndexPage } = require('./clientAssets');
 
 const app = express();
 const server = http.createServer(app);
@@ -109,8 +110,25 @@ app.use((req, res, next) => {
   next();
 });
 
+const PUBLIC_DIR = path.join(__dirname, '../../public');
+
+// index.html with content-versioned script and stylesheet URLs, so browsers
+// still holding copies cached for a year by the old nginx config fetch the
+// current files (see clientAssets.js). Built once: a deploy restarts the server.
+const indexPage = buildIndexPage(PUBLIC_DIR, [require('socket.io/package.json').version]);
+
+function sendIndexPage(req, res) {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.type('html').send(indexPage.html);
+}
+app.get('/', sendIndexPage);
+app.get('/index.html', sendIndexPage);
+
 // Serve static files with cache headers
-app.use(express.static(path.join(__dirname, '../../public'), {
+app.use(express.static(PUBLIC_DIR, {
+  index: false, // the page itself is sendIndexPage
   setHeaders: (res, path) => {
     // Set cache headers for different file types
     if (path.endsWith('.html')) {
@@ -145,14 +163,6 @@ app.get('/ready', (req, res) => {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-cache');
   res.status(200).json({ status: 'ready' });
-});
-
-app.get('/', (req, res) => {
-  // Set cache headers for the main HTML file
-  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-  res.setHeader('Pragma', 'no-cache');
-  res.setHeader('Expires', '0');
-  res.sendFile(path.join(__dirname, '../../public/index.html'));
 });
 
 // Rate limiter: max `limit` events per `windowMs` per session identity.

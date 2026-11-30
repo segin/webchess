@@ -217,3 +217,9 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Proof: on da668a9 (7 failing tests) every `Test (Node ...)` CI job reported success; also affects the Dependabot auto-merge gate (`npm test`)
   - Stop patching timers in the main process; signal handlers exit 130/143 instead of 0
   - _Found: test infrastructure, while working on task 36_
+
+- [x] 60. Get browsers holding year-cached client files onto the current client
+  - The old nginx configs sent `expires 1y` + `Cache-Control: public, immutable` for every `.js`/`.css` (and `/socket.io/socket.io.js`, via the regex location). Task 17 fixed the headers, but cannot reach copies browsers already hold: returning players would keep the old `script.js`, `shared.bundle.js`, `aiWorker.js` and `styles.css` (so none of the client fixes) next to a new page. `docs/DEPLOYMENT.md` still told people to configure the year-long cache
+  - The server serves `index.html` with content-versioned URLs (`script.js?v=<sha256 prefix>`, `src/server/clientAssets.js`); script.js starts the AI worker with its own query and the worker imports `shared.bundle.js` with it
+  - Proof (headless Chrome behind a proxy adding the old nginx headers): after loading the old release, the new release fetched every client file from the network under `?v=` URLs and ran the new code, while a plain `/script.js` request still came back from the year-long cache
+  - _Found: side review of task 17_
