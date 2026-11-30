@@ -1201,6 +1201,11 @@ class GameManager {
     }
     const stats = this.playerStats.get(playerId);
     if (result === 'win') stats.wins += delta;else if (result === 'loss') stats.losses += delta;else if (result === 'draw') stats.draws += delta;
+    // Stats cover the finished games still stored; once the last one is
+    // removed the entry is empty, so drop it rather than keep it forever
+    if (stats.wins === 0 && stats.losses === 0 && stats.draws === 0) {
+      this.playerStats.delete(playerId);
+    }
   }
 
   /**

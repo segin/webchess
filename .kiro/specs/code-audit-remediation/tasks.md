@@ -91,7 +91,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Per-identity join limits came with task 5 (rate limits keyed by session token); identities are free to mint, so per-IP limits (task 35) are the backstop
   - _Audit: medium, server_
 
-- [ ] 13. Bound `playerStats` growth
+- [x] 13. Bound `playerStats` growth
   - `gameManager.js:1038-1057`: entries are never evicted and keys can be attacker-sized
   - Evict stats for players with no games (or drop the unused feature)
   - _Audit: medium, server_

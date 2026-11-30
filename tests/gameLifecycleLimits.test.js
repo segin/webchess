@@ -72,6 +72,26 @@ describe('game lifecycle limits', () => {
     expect(gm.getGame(gameId)).toBeFalsy();
   });
 
+  test('player statistics are dropped once their games are removed', () => {
+    const play = (host, guest) => {
+      const gameId = startGame(host, guest);
+      gm.makeMove(gameId, host, move('f2', 'f3'));
+      gm.makeMove(gameId, guest, move('e7', 'e5'));
+      gm.makeMove(gameId, host, move('g2', 'g4'));
+      gm.makeMove(gameId, guest, move('d8', 'h4'));
+      return gameId;
+    };
+    const ids = [];
+    for (let i = 0; i < 20; i++) ids.push(play(`host-${i}`, `guest-${i}`));
+    expect(gm.playerStats.size).toBe(40);
+    expect(gm.getPlayerStatistics('guest-3')).toMatchObject({ wins: 1, losses: 0 });
+
+    ids.forEach(id => { gm.getGame(id).endTime = Date.now() - gm.settings.endedGameRetention - 1; });
+    gm.cleanupInactiveGames();
+    expect(gm.games.size).toBe(0);
+    expect(gm.playerStats.size).toBe(0);
+  });
+
   test('chat is rejected on an ended game and does not refresh its activity', () => {
     const gameId = startGame();
     gm.resignGame(gameId, 'guest');
