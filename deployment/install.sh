@@ -47,8 +47,12 @@ if [[ "$USE_DOCKER" == true ]]; then
         exit 1
     fi
 
-    print_step "Building and starting Docker containers..."
-    $DOCKER_COMPOSE_CMD up -d --build
+    # The production service sits behind a compose profile; a plain
+    # "up" would start the development service (npm run dev, source
+    # bind-mounted, dev dependencies) instead.
+    print_step "Building and starting the production container..."
+    cd "$PROJECT_ROOT"
+    $DOCKER_COMPOSE_CMD --profile production up -d --build webchess-production
     
     print_success "WebChess is now running in Docker!"
     print_info "Access it at: http://localhost:3000"

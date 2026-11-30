@@ -196,7 +196,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [x] 47. Fix or remove dead error-handler code (`errorHandler.js:518-526,559-563`; unused `showCheckmateNotification`)
 - [x] 48. `install.sh`: replace the fixed `/tmp/webchess_config_backup` with `mktemp -d` (`install.sh:10,57-107`)
 - [x] 49. `setup-nginx.sh`: remove the new config when `nginx -t` fails; validate `-d`/`-s` input (`setup-nginx.sh:104-127`)
-- [ ] 50. `install.sh --docker`: start the production compose profile (`install.sh:47-51`)
+- [x] 50. `install.sh --docker`: start the production compose profile (`install.sh:47-51`)
 - [x] 51. `release.yml`: pass `github.ref_name` through `env:` instead of inline `${{ }}` (`release.yml:52-105`) — done with task 20
 - [ ] 52. systemd unit hardening (`CapabilityBoundingSet=`, `PrivateDevices`, `ProtectKernel*`, `RestrictAddressFamilies`, `SystemCallFilter=@system-service`, ...)
 - [ ] 53. Pin GitHub Actions to commit SHAs
