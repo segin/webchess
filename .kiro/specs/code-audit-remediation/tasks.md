@@ -201,7 +201,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [x] 52. systemd unit hardening (`CapabilityBoundingSet=`, `PrivateDevices`, `ProtectKernel*`, `RestrictAddressFamilies`, `SystemCallFilter=@system-service`, ...)
 - [x] 53. Pin GitHub Actions to commit SHAs
 - [x] 54. Skip the Trivy SARIF upload when the pushed branch no longer exists (Dependabot auto-merge race)
-- [ ] 55. `pr-validation.yml`: make commit-message validation meaningful; report per-step status in the PR comment (`:44-57`)
+- [x] 55. `pr-validation.yml`: make commit-message validation meaningful; report per-step status in the PR comment (`:44-57`)
 - [ ] 56. `server_tokens off` in nginx; Docker runtime user in its own group
 - [ ] 57. CI check that `public/shared.bundle.js` matches a fresh build
 

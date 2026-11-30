@@ -29,34 +29,60 @@ jobs:
     - name: Install dependencies
       run: npm ci
     
+    # Every check runs even if an earlier one failed (success() || failure()),
+    # so the PR comment can report each one; the job fails if any does.
     - name: Run linting
+      id: lint
       run: npx eslint .
-    
+
     - name: Run tests with coverage
+      id: tests
+      if: success() || failure()
       # jest.config.js enforces the coverage thresholds; a drop below them
       # fails this step directly
       run: npm run test:coverage
-    
+
     - name: Check for security vulnerabilities
+      id: audit
+      if: success() || failure()
       run: npm audit --audit-level high
-      continue-on-error: false
-    
+
     - name: Validate commit messages
+      id: commits
+      if: success() || failure()
+      env:
+        BASE_REF: ${{ github.base_ref }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: |
-        echo "Checking commit messages..."
-        # Get commits in this PR
-        COMMITS=$(git log --pretty=format:"%h %s" origin/main..HEAD)
-        echo "$COMMITS"
-        
-        # Basic validation - commits should not be empty and should follow some basic format
-        if [ -z "$COMMITS" ]; then
-          echo "❌ No commits found"
+        # The PR's own commits: HEAD here is GitHub's synthetic merge commit,
+        # which is why the old check (count commits up to HEAD) never failed
+        mapfile -t SUBJECTS < <(git log --no-merges --format=%s "origin/${BASE_REF}..${HEAD_SHA}")
+        if [ "${#SUBJECTS[@]}" -eq 0 ]; then
+          echo "::error::No commits found in this pull request"
           exit 1
         fi
-        
-        echo "✅ Commit messages validated"
-    
+        CONVENTIONAL='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert|deps|task)(\([^)]+\))?!?: .+'
+        failed=0
+        nonconventional=0
+        for subject in "${SUBJECTS[@]}"; do
+          echo "- $subject"
+          if [ -z "${subject// }" ]; then
+            echo "::error::Commit with an empty subject"
+            failed=1
+          elif [[ "$subject" =~ ^(fixup!|squash!|amend!|WIP|wip) ]]; then
+            echo "::error::Unfinished commit must be squashed before merging: $subject"
+            failed=1
+          elif [[ ! "$subject" =~ $CONVENTIONAL ]]; then
+            echo "::warning::Not a conventional commit subject: $subject"
+            nonconventional=$((nonconventional + 1))
+          fi
+        done
+        echo "nonconventional=$nonconventional" >> "$GITHUB_OUTPUT"
+        exit $failed
+
     - name: Check for large files
+      id: large-files
+      if: success() || failure()
       run: |
         echo "Checking for large files..."
         LARGE_FILES=$(find . -type f -size +1M -not -path "./node_modules/*" -not -path "./.git/*" -not -name "*.pdf")
@@ -68,19 +94,29 @@ jobs:
         else
           echo "✅ No large files detected"
         fi
-    
+
     - name: Build test
+      id: build
+      if: success() || failure()
+      # The committed browser bundle must match a fresh build of src/shared
       run: |
-        echo "Testing build process..."
-        mkdir -p test-build
-        cp -r src/ test-build/
-        cp -r public/ test-build/
-        cp package.json test-build/
-        echo "✅ Build test completed"
-    
+        npm run build
+        if ! git diff --exit-code -- public/shared.bundle.js; then
+          echo "::error::public/shared.bundle.js is out of date: run npm run build and commit it"
+          exit 1
+        fi
+
     - name: Comment PR
       if: always()
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+      env:
+        OUTCOME_LINT: ${{ steps.lint.outcome }}
+        OUTCOME_TESTS: ${{ steps.tests.outcome }}
+        OUTCOME_AUDIT: ${{ steps.audit.outcome }}
+        OUTCOME_COMMITS: ${{ steps.commits.outcome }}
+        NONCONVENTIONAL: ${{ steps.commits.outputs.nonconventional }}
+        OUTCOME_LARGE_FILES: ${{ steps['large-files'].outcome }}
+        OUTCOME_BUILD: ${{ steps.build.outcome }}
       with:
         script: |
           const { data: comments } = await github.rest.issues.listComments({
@@ -88,7 +124,7 @@ jobs:
             repo: context.repo.repo,
             issue_number: context.issue.number,
           });
-          
+
           // Delete previous bot comments
           for (const comment of comments) {
             if (comment.user.login === 'github-actions[bot]' && comment.body.includes('PR Validation Results')) {
@@ -99,30 +135,35 @@ jobs:
               });
             }
           }
-          
-          // Create new comment
-          const success = '${{ job.status }}' === 'success';
-          const body = `## 🤖 PR Validation Results
-          
-          ${success ? '✅' : '❌'} **Status:** ${success ? 'All checks passed!' : 'Some checks failed'}
-          
-          ### Validation Steps:
-          - ${success ? '✅' : '❌'} Code linting
-          - ${success ? '✅' : '❌'} Comprehensive tests
-          - ${success ? '✅' : '❌'} Jest tests with coverage
-          - ${success ? '✅' : '❌'} Security audit
-          - ${success ? '✅' : '❌'} Commit message validation
-          - ${success ? '✅' : '❌'} Large file check
-          - ${success ? '✅' : '❌'} Build test
-          
-          ${success ? 
-            '🎉 This PR is ready for review!' : 
-            '⚠️ Please address the failing checks before merging.'
-          }
-          
-          View detailed results in the [Actions tab](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}).
-          `;
-          
+
+          // Each step's own outcome, not the job's overall status
+          const icon = outcome => ({ success: '✅', failure: '❌', skipped: '⏭️', cancelled: '⏹️' }[outcome] || '❔');
+          const env = process.env;
+          const nonconventional = Number(env.NONCONVENTIONAL || 0);
+          const commitIcon = env.OUTCOME_COMMITS === 'success' && nonconventional > 0 ? '⚠️' : icon(env.OUTCOME_COMMITS);
+          const steps = [
+            [icon(env.OUTCOME_LINT), 'Code linting'],
+            [icon(env.OUTCOME_TESTS), 'Jest tests with coverage'],
+            [icon(env.OUTCOME_AUDIT), 'Security audit'],
+            [commitIcon, 'Commit messages' + (nonconventional > 0 ? ` (${nonconventional} not in conventional commit format)` : '')],
+            [icon(env.OUTCOME_LARGE_FILES), 'Large file check'],
+            [icon(env.OUTCOME_BUILD), 'Browser bundle up to date']
+          ];
+          const outcomes = [env.OUTCOME_LINT, env.OUTCOME_TESTS, env.OUTCOME_AUDIT, env.OUTCOME_COMMITS, env.OUTCOME_LARGE_FILES, env.OUTCOME_BUILD];
+          const success = outcomes.every(o => o === 'success');
+          const body = [
+            '## 🤖 PR Validation Results',
+            '',
+            `${success ? '✅' : '❌'} **Status:** ${success ? 'All checks passed!' : 'Some checks failed'}`,
+            '',
+            '### Validation Steps:',
+            ...steps.map(([mark, label]) => `- ${mark} ${label}`),
+            '',
+            success ? '🎉 This PR is ready for review!' : '⚠️ Please address the failing checks before merging.',
+            '',
+            `View detailed results in the [Actions tab](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}).`
+          ].join('\n');
+
           await github.rest.issues.createComment({
             issue_number: context.issue.number,
             owner: context.repo.owner,
