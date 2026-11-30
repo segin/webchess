@@ -199,7 +199,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [x] 50. `install.sh --docker`: start the production compose profile (`install.sh:47-51`)
 - [x] 51. `release.yml`: pass `github.ref_name` through `env:` instead of inline `${{ }}` (`release.yml:52-105`) — done with task 20
 - [x] 52. systemd unit hardening (`CapabilityBoundingSet=`, `PrivateDevices`, `ProtectKernel*`, `RestrictAddressFamilies`, `SystemCallFilter=@system-service`, ...)
-- [ ] 53. Pin GitHub Actions to commit SHAs
+- [x] 53. Pin GitHub Actions to commit SHAs
 - [ ] 54. Skip the Trivy SARIF upload when the pushed branch no longer exists (Dependabot auto-merge race)
 - [ ] 55. `pr-validation.yml`: make commit-message validation meaningful; report per-step status in the PR comment (`:44-57`)
 - [ ] 56. `server_tokens off` in nginx; Docker runtime user in its own group

@@ -24,14 +24,14 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
         # npm ci / npm test run the updated dependency's code: don't leave
         # any token in .git/config for it to find
         persist-credentials: false
 
     - name: Setup Node.js
-      uses: actions/setup-node@v7
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
       with:
         node-version: '22.x'
         cache: 'npm'
@@ -62,7 +62,7 @@ jobs:
     steps:
     - name: Get Dependabot metadata
       id: dependabot-metadata
-      uses: dependabot/fetch-metadata@v3
+      uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3
       with:
         github-token: "${{ secrets.GITHUB_TOKEN }}"
 
