@@ -85,9 +85,10 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Log a short hash only; issue HMAC-signed tokens so clients cannot pick their own identity
   - _Audit: medium, server + client_
 
-- [ ] 12. Make game IDs harder to guess and join
+- [x] 12. Make game IDs harder to guess and join
   - 6-hex IDs (24 bits); join errors distinguish not-found / full / not-joinable; join limit is per socket; one identity can take unlimited guest seats (`gameManager.js:67-70,136-185`, `index.js:134-164`)
   - Keep 6 characters (project requirement) but use the full case-insensitive alphanumeric alphabet; single generic join error; per-identity join limits; cap guest seats per identity
+  - Per-identity join limits came with task 5 (rate limits keyed by session token); identities are free to mint, so per-IP limits (task 35) are the backstop
   - _Audit: medium, server_
 
 - [ ] 13. Bound `playerStats` growth

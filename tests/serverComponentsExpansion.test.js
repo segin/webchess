@@ -463,7 +463,7 @@ describe('Server Components - Under-Tested Functions Coverage', () => {
       expect(result).toHaveProperty('success');
       expect(result.success).toBe(false);
       expect(result).toHaveProperty('message');
-      expect(result.message).toBe('Game not found');
+      expect(result.message).toBe('Game not found or no longer open');
     });
     test('should handle duplicate player join', () => {
       const gameId = gameManager.createGame('player1');
@@ -537,7 +537,7 @@ describe('Server Components - Under-Tested Functions Coverage', () => {
       expect(result).toHaveProperty('success');
       expect(result.success).toBe(false);
       expect(result).toHaveProperty('message');
-      expect(result.message).toBe('Game is full');
+      expect(result.message).toBe('Game not found or no longer open');
     });
     test('should handle move when not player turn', () => {
       const gameId = gameManager.createGame('player1');

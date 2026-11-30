@@ -69,12 +69,13 @@ describe('GameManager - Comprehensive Coverage', () => {
       // Try to join full game
       const fullResult = gameManager.joinGame(gameId, thirdId);
       expect(fullResult.success).toBe(false);
-      expect(fullResult.message).toBe('Game is full');
+      expect(fullResult.message).toBe('Game not found or no longer open');
 
       // Try joining non-existent game
       const nonExistentResult = gameManager.joinGame('INVALID', 'player');
       expect(nonExistentResult.success).toBe(false);
-      expect(nonExistentResult.message).toBe('Game not found');
+      // Same answer as a full game, so join attempts reveal nothing about which IDs exist
+      expect(nonExistentResult.message).toBe('Game not found or no longer open');
     });
   });
   describe('Move Processing', () => {

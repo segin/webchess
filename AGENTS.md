@@ -81,7 +81,7 @@ npm run daemon:logs
 ## Key Implementation Details
 
 ### Game ID System
-- 6-character hexadecimal game IDs (case-insensitive, `crypto.randomBytes`)
+- 6-character alphanumeric game IDs (A-Z, 0-9; case-insensitive; `crypto.randomBytes` with rejection sampling)
 - Generated in `gameManager.js` with collision detection
 - Used for host/join multiplayer sessions
 

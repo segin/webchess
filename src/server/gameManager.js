@@ -22,6 +22,13 @@ function escapeHTML(str) {
     }
   });
 }
+// Game IDs: 6 case-insensitive alphanumeric characters (36^6, ~2.2 billion)
+const GAME_ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+const GAME_ID_LENGTH = 6;
+// One answer for every reason an outsider cannot join, so join attempts do
+// not reveal which IDs belong to existing games
+const JOIN_UNAVAILABLE = 'Game not found or no longer open';
+
 const DEFAULT_SETTINGS = Object.freeze({
   maxGamesPerPlayer: 3,
   maxTotalGames: 1000,
@@ -73,8 +80,34 @@ class GameManager {
     return false;
   }
   generateGameId() {
-    // Use cryptographically secure random bytes instead of Math.random()
-    return randomBytes(3).toString('hex').toUpperCase();
+    // Cryptographically secure, with rejection sampling so every character
+    // is uniform (252 = 7 * 36, the largest multiple of 36 below 256)
+    let id = '';
+    while (id.length < GAME_ID_LENGTH) {
+      for (const byte of randomBytes(GAME_ID_LENGTH * 2)) {
+        if (byte < 252 && id.length < GAME_ID_LENGTH) {
+          id += GAME_ID_ALPHABET[byte % 36];
+        }
+      }
+    }
+    return id;
+  }
+
+  /**
+   * Number of games a player currently occupies as the guest.
+   * @param {string} playerId - Player ID
+   * @returns {number}
+   * @private
+   */
+  _guestSeatCount(playerId) {
+    let count = 0;
+    for (const gameId of this.playerGames.get(playerId) || []) {
+      const game = this.games.get(gameId);
+      if (game && game.guest === playerId && (game.status === 'active' || game.status === 'waiting')) {
+        count++;
+      }
+    }
+    return count;
   }
   createGame(playerId) {
     // Global cap bounds server memory regardless of how many identities
@@ -145,19 +178,13 @@ class GameManager {
     if (!gameId || typeof gameId !== 'string') {
       return {
         success: false,
-        message: 'Game not found'
+        message: JOIN_UNAVAILABLE
       };
     }
     const normalizedId = gameId.toUpperCase();
     const game = this.games.get(normalizedId);
-    if (!game) {
-      return {
-        success: false,
-        message: 'Game not found'
-      };
-    }
     // Returning players resume their seat instead of being rejected
-    if (game.guest === playerId) {
+    if (game && game.guest === playerId) {
       return {
         success: true,
         color: 'black',
@@ -165,7 +192,7 @@ class GameManager {
         rejoined: true
       };
     }
-    if (game.host === playerId && game.status === 'active') {
+    if (game && game.host === playerId && game.status === 'active') {
       return {
         success: true,
         color: 'white',
@@ -173,10 +200,18 @@ class GameManager {
         rejoined: true
       };
     }
-    if (game.guest) {
+    // Same seat cap as hosting. Checked before looking at the target game
+    // so the answer says nothing about whether that game exists.
+    if (this._guestSeatCount(playerId) >= this.settings.maxGamesPerPlayer) {
       return {
         success: false,
-        message: 'Game is full'
+        message: 'You are already playing the maximum number of games'
+      };
+    }
+    if (!game) {
+      return {
+        success: false,
+        message: JOIN_UNAVAILABLE
       };
     }
     if (game.host === playerId) {
@@ -185,10 +220,10 @@ class GameManager {
         message: 'Cannot join your own game'
       };
     }
-    if (game.status !== 'waiting') {
+    if (game.guest || game.status !== 'waiting') {
       return {
         success: false,
-        message: 'Game is not joinable'
+        message: JOIN_UNAVAILABLE
       };
     }
     const oldStatus = game.status;
@@ -1266,3 +1301,5 @@ class GameManager {
   }
 }
 module.exports = GameManager;
+module.exports.JOIN_UNAVAILABLE = JOIN_UNAVAILABLE;
+module.exports.GAME_ID_ALPHABET = GAME_ID_ALPHABET;
