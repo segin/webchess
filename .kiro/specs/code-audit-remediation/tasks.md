@@ -203,7 +203,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [x] 54. Skip the Trivy SARIF upload when the pushed branch no longer exists (Dependabot auto-merge race)
 - [x] 55. `pr-validation.yml`: make commit-message validation meaningful; report per-step status in the PR comment (`:44-57`)
 - [x] 56. `server_tokens off` in nginx; Docker runtime user in its own group
-- [ ] 57. CI check that `public/shared.bundle.js` matches a fresh build
+- [x] 57. CI check that `public/shared.bundle.js` matches a fresh build
 
 ## Found during remediation
 

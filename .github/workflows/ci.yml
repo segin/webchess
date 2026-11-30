@@ -91,6 +91,16 @@ jobs:
     - name: Run ESLint
       run: npx eslint .
 
+    - name: Check the browser bundle is up to date
+      # public/shared.bundle.js is committed; it must match a fresh build of
+      # src/shared, or browsers run different rules from the server
+      run: |
+        npm run build
+        if ! git diff --exit-code -- public/shared.bundle.js; then
+          echo "::error::public/shared.bundle.js is out of date: run npm run build and commit it"
+          exit 1
+        fi
+
     - name: Check for security vulnerabilities
       run: npm audit --audit-level high
 
