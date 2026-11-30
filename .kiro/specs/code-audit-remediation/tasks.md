@@ -72,9 +72,10 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Tighten `if:` to the PR author and same-repo head (`github.event.pull_request.user.login`, `head.repo.full_name`)
   - _Audit: high (+ low #13), CI_
 
-- [ ] 10. Make the Docker image reachable
+- [x] 10. Make the Docker image reachable
   - `Dockerfile` never sets `HOST`; `src/server/index.js:321` defaults to `localhost`, so the container is unreachable while HEALTHCHECK reports healthy
-  - Add `ENV HOST=0.0.0.0`
+  - Add `ENV HOST=0.0.0.0`; health checks (Dockerfile, compose) probe `127.0.0.1` rather than `localhost`
+  - Verified: built the production image, `/health` and the Socket.IO handshake answer through a published port
   - _Audit: high, deployment_
 
 ## Phase 3: Medium

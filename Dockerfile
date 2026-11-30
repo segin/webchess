@@ -4,6 +4,10 @@ FROM node:22.19-alpine AS base
 # Set working directory
 WORKDIR /app
 
+# The server defaults to HOST=localhost, which inside a container is
+# unreachable through a published port. Listen on all interfaces.
+ENV HOST=0.0.0.0
+
 # Copy package files
 COPY package*.json ./
 
@@ -27,7 +31,7 @@ EXPOSE 3000
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:3000/health || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/health || exit 1
 
 # Start the application
 CMD ["node", "src/server/index.js"]
