@@ -21,6 +21,7 @@ describe('Socket server hostile input', () => {
   };
 
   beforeAll(done => {
+    process.env.ALLOWED_ORIGINS = 'https://allowed.example';
     jest.resetModules();
     ({ server, io, gameManager } = require('../src/server/index.js'));
     server.listen(0, '127.0.0.1', () => {
@@ -34,6 +35,7 @@ describe('Socket server hostile input', () => {
   });
 
   afterAll(done => {
+    delete process.env.ALLOWED_ORIGINS;
     io.close(() => done());
   });
 
@@ -112,6 +114,31 @@ describe('Socket server hostile input', () => {
     } finally {
       logSpy.mockRestore();
     }
+  });
+
+  describe('connection origin', () => {
+    test.each([
+      ['another website', 'https://evil.example'],
+      ['a sandboxed page', 'null'],
+      ['a lookalike host', 'http://127.0.0.1.evil.example']
+    ])('refuses %s', async (_label, origin) => {
+      await expect(connectClient(port, { headers: { Origin: origin } })).rejects.toThrow();
+    });
+
+    test('accepts the page\'s own origin', async () => {
+      const client = await connect({ headers: { Origin: `http://127.0.0.1:${port}` } });
+      await expect(client.waitFor('session-token')).resolves.toHaveProperty('token');
+    });
+
+    test('accepts an origin listed in ALLOWED_ORIGINS', async () => {
+      const client = await connect({ headers: { Origin: 'https://allowed.example' } });
+      await expect(client.waitFor('session-token')).resolves.toHaveProperty('token');
+    });
+
+    test('accepts clients that send no Origin', async () => {
+      const client = await connect({});
+      await expect(client.waitFor('session-token')).resolves.toHaveProperty('token');
+    });
   });
 
   describe('transport limits and handler errors', () => {

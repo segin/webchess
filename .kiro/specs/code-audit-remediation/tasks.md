@@ -179,7 +179,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [x] 30. Rate-limit `validate-session` and `get-chat-history`; only notify `opponent-reconnected` on a real reconnect (`index.js:246-300`)
 - [x] 31. Emit `game-end` (expired) and unsubscribe sockets when idle games are cleaned up (`gameManager.js:873-895`, `index.js:99-102`)
 - [x] 32. Refuse guest rejoin of finished games; report session status in the payload (`gameManager.js:152-159`, `index.js:144-152`)
-- [ ] 33. Check the Origin of Socket.IO connections (`index.js:9`)
+- [x] 33. Check the Origin of Socket.IO connections (`index.js:9`)
 - [ ] 34. HTTP hardening: disable `x-powered-by`, tighten CSP (`connect-src 'self'`, move inline scripts out of `index.html` to drop `'unsafe-inline'`), trim `/health` to `{status}` (`index.js:22-30,50-61`)
 - [ ] 35. Per-IP connection limits (`limit_conn` in the nginx configs)
 - [ ] 36. Don't generate en passant moves for the side not to move (`chessGame.js:3224-3240`, `moveGenerator.js:76-80`)

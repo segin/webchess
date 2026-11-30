@@ -3,6 +3,7 @@ const http = require('http');
 const socketIo = require('socket.io');
 const path = require('path');
 const crypto = require('crypto');
+const { URL } = require('url');
 const GameManager = require('./gameManager');
 
 const app = express();
@@ -13,7 +14,32 @@ const server = http.createServer(app);
 // connection, and nesting is limited to depths that recursive walkers
 // (e.g. socket.io-parser's hasBinary) handle without overflowing.
 const MAX_CLIENT_MESSAGE_BYTES = 8 * 1024;
-const io = socketIo(server, { maxHttpBufferSize: MAX_CLIENT_MESSAGE_BYTES });
+
+// Browsers attach an Origin header to WebSocket handshakes and cross-origin
+// requests. Refuse other websites' pages so they cannot make their visitors'
+// browsers connect here. Requests without an Origin (same-origin polling
+// GETs, non-browser clients) are allowed: the header cannot be enforced on
+// them anyway. Extra origins can be listed in ALLOWED_ORIGINS (comma
+// separated, e.g. "https://chess.example.com").
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
+  .split(',').map(origin => origin.trim()).filter(Boolean);
+
+function isAllowedOrigin(origin, host) {
+  if (!origin) return true;
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false; // e.g. "null" from sandboxed or file:// pages
+  }
+}
+
+const io = socketIo(server, {
+  maxHttpBufferSize: MAX_CLIENT_MESSAGE_BYTES,
+  allowRequest: (req, callback) => {
+    callback(null, isAllowedOrigin(req.headers.origin, req.headers.host));
+  }
+});
 
 const gameManager = new GameManager();
 

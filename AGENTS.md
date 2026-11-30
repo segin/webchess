@@ -107,6 +107,7 @@ npm run daemon:logs
 - `PORT`: Server port (default: 3000)
 - `HOST`: Server host (default: localhost)
 - `NODE_ENV`: Environment mode
+- `ALLOWED_ORIGINS`: Extra origins allowed to open Socket.IO connections (comma separated; same-origin pages are always allowed)
 
 ### Deployment
 - Uses systemd service configuration in `deployment/webchess.service`
