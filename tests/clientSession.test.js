@@ -106,3 +106,31 @@ describe('session validation replies', () => {
     expect(isVisible('game-screen')).toBe(true);
   });
 });
+
+describe('resuming a hosted game', () => {
+  let harness;
+  const isVisible = id => !harness.document.getElementById(id).classList.contains('hidden');
+  afterEach(() => harness && harness.close());
+
+  test('a game nobody has joined yet resumes to the host screen', () => {
+    harness = createClient({ storage: { 'webchess-session': { gameId: 'AAAAAA', color: 'white', isPracticeMode: false } } });
+    harness.client.resumeGame();
+    harness.socket.serverEmit('session-validation', {
+      valid: true, gameId: 'AAAAAA', gameStatus: 'waiting', color: 'white',
+      gameState: new harness.window.ChessGame().getGameState()
+    });
+    expect(isVisible('host-screen')).toBe(true);
+    expect(isVisible('game-screen')).toBe(false);
+    expect(harness.document.getElementById('game-id-display').textContent).toBe('AAAAAA');
+  });
+
+  test('a game in progress resumes to the board', () => {
+    harness = createClient({ storage: { 'webchess-session': { gameId: 'AAAAAA', color: 'white', isPracticeMode: false } } });
+    harness.client.resumeGame();
+    harness.socket.serverEmit('session-validation', {
+      valid: true, gameId: 'AAAAAA', gameStatus: 'active', color: 'white',
+      gameState: new harness.window.ChessGame().getGameState()
+    });
+    expect(isVisible('game-screen')).toBe(true);
+  });
+});

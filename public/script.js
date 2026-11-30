@@ -287,8 +287,13 @@ class WebChessClient {
       const gameScreen = document.getElementById('game-screen');
       const gameScreenVisible = gameScreen && !gameScreen.classList.contains('hidden');
       if (this.awaitingResume || gameScreenVisible) {
-        // Restore the game screen (resume click, mid-game reconnect)
         this.awaitingResume = false;
+        if (data.gameStatus === 'waiting') {
+          // Nobody has joined yet: back to the screen with the ID to share
+          this.showHostScreen(this.currentGameId);
+          return;
+        }
+        // Restore the game screen (resume click, mid-game reconnect)
         this.showGameScreen();
         this.updateGameBoard();
         if (this.socket) this.socket.emit('get-chat-history', {
