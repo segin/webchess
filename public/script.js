@@ -20,6 +20,7 @@ class WebChessClient {
     this.currentGameStatus = null; // 'waiting' | 'active' for the current multiplayer game
     this.aiRequest = null; // outstanding AI move request: { id, fen }
     this.aiRequestCounter = 0;
+    this.aiSuspended = false; // practice game left for the menu: AI stays quiet until resumed
     this.pendingResignGameId = null; // saved game to resign once a new join succeeds
 
     // Make this instance globally accessible for testing
@@ -376,6 +377,7 @@ class WebChessClient {
       return;
     }
     this.gameState = this.normalizeGameState(this.chess.getGameState());
+    this.aiSuspended = false;
     this.showGameScreen();
     this.updateGameBoard();
 
@@ -437,6 +439,7 @@ class WebChessClient {
     this.validMoves = [];
     this.pendingPromotionMove = null;
     this.aiRequest = null;
+    this.aiSuspended = false;
     this.terminateAIWorkers();
     this.clearSessionStorage();
     this.updateResumeButton();
@@ -535,6 +538,7 @@ class WebChessClient {
     // game at the same position would otherwise look like a duplicate)
     this.aiPaused = false;
     this.aiRequest = null;
+    this.aiSuspended = false;
     const pauseBtn = document.getElementById('pause-ai-btn');
     if (pauseBtn) {
       pauseBtn.textContent = 'Pause';
@@ -616,6 +620,7 @@ class WebChessClient {
 
   makeAIMove(force = false) {
     if (!this.isPracticeMode || !this.isPracticeGameInProgress()) return;
+    if (this.aiSuspended) return;
     if (this.aiPaused && !force) return;
     const turn = this.chess.currentTurn;
     if (!this.players || !this.players[turn] || this.players[turn].type !== 'ai') return;
@@ -1417,6 +1422,10 @@ class WebChessClient {
   leaveGame() {
     if (this.isPracticeMode) {
       if (confirm('Are you sure you want to leave the game?')) {
+        // Stop the AI until the game is resumed: an AI-vs-AI game used to
+        // keep playing (and pop up its result) behind other screens
+        this.aiSuspended = true;
+        this.aiRequest = null;
         this.showMainMenu();
       }
       return;

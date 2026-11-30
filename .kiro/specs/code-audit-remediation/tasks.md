@@ -161,7 +161,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Tag requests; one outstanding request per side; drop mismatched replies
   - _Audit: medium, client_
 
-- [ ] 26. Stop the AI when leaving a practice game
+- [x] 26. Stop the AI when leaving a practice game
   - `script.js:1336-1343,616-619`: AI-vs-AI keeps playing in the background; its popups appear on other screens
   - _Audit: medium, client_
 

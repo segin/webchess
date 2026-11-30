@@ -127,3 +127,49 @@ describe('AI worker protocol', () => {
     expect(reply.data.move).toHaveProperty('from');
   });
 });
+
+describe('leaving a practice game', () => {
+  let harness;
+  let client;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    harness = createClient();
+    ({ client } = harness);
+    for (const id of ['whitePlayerType', 'blackPlayerType']) {
+      const select = harness.document.getElementById(id);
+      select.value = [...select.options].map(o => o.value).find(v => v.startsWith('ai-'));
+    }
+    client.startPracticeGame(); // AI vs AI
+    jest.advanceTimersByTime(600);
+  });
+
+  afterEach(() => {
+    harness.close();
+    jest.useRealTimers();
+  });
+
+  const allRequests = () => [client.whiteAIWorker, client.blackAIWorker]
+    .flatMap(w => w.messages.filter(m => m.type === 'CALCULATE_MOVE'));
+  const isVisible = id => !harness.document.getElementById(id).classList.contains('hidden');
+
+  test('stops the AI, and resuming starts it again', () => {
+    const [first] = allRequests();
+    client.leaveGame();
+    expect(isVisible('main-menu')).toBe(true);
+
+    // The reply already in flight and the timers that follow change nothing
+    client.whiteAIWorker.reply({ type: 'MOVE_CALCULATED', data: { move: { from: sq('e2'), to: sq('e4') }, requestId: first.data.requestId } });
+    jest.advanceTimersByTime(10000);
+    expect(client.chess.moveHistory).toHaveLength(0);
+    expect(allRequests()).toHaveLength(1);
+    expect(isVisible('game-end-screen')).toBe(false);
+
+    client.resumeGame();
+    jest.advanceTimersByTime(600);
+    const requests = allRequests();
+    expect(requests).toHaveLength(2);
+    client.whiteAIWorker.reply({ type: 'MOVE_CALCULATED', data: { move: { from: sq('e2'), to: sq('e4') }, requestId: requests[1].data.requestId } });
+    expect(client.chess.moveHistory).toHaveLength(1);
+  });
+});
