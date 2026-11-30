@@ -21,27 +21,24 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Health Check - Production
-        if: github.ref == 'refs/heads/main'
+      # Set the repository variable HEALTH_CHECK_URL (e.g.
+      # https://chess.example.com) to probe a deployment. Without it there
+      # is nothing to check, and the job says so instead of reporting a
+      # success it never measured.
+      - name: Health check not configured
+        if: vars.HEALTH_CHECK_URL == ''
         run: |
-          echo "🔍 Checking production health..."
-          # Add production health check URL
-          # curl -f https://your-production-domain.com/health || exit 1
-          echo "✅ Production health check would run here"
+          echo "::notice::HEALTH_CHECK_URL is not set; no deployment was checked."
 
-      - name: Health Check - Staging
-        if: github.ref == 'refs/heads/develop'
+      - name: Health Check - Deployment
+        if: vars.HEALTH_CHECK_URL != ''
+        env:
+          BASE_URL: ${{ vars.HEALTH_CHECK_URL }}
         run: |
-          echo "🔍 Checking staging health..."
-          # Add staging health check URL
-          # curl -f https://staging.your-domain.com/health || exit 1
-          echo "✅ Staging health check would run here"
-
-      - name: Performance Test
-        run: |
-          echo "⚡ Running performance tests..."
-          # Add performance testing tools like Artillery, k6, etc.
-          echo "✅ Performance tests would run here"
+          echo "Checking ${BASE_URL%/}/health"
+          body=$(curl -fsS --max-time 15 "${BASE_URL%/}/health")
+          echo "$body"
+          echo "$body" | grep -q '"status":"ok"'
 
       - name: Notify on Failure
         if: failure()
@@ -128,9 +125,16 @@ jobs:
       - name: Check security headers
         run: |
           echo "🔒 Checking security headers..."
-          curl -I http://localhost:3000 | \
-            grep -iE "x-frame-options|x-content-type-options" || \
-            echo "⚠️ Some security headers missing"
+          headers=$(curl -fsSI http://localhost:3000)
+          echo "$headers"
+          missing=0
+          for h in x-frame-options x-content-type-options content-security-policy referrer-policy; do
+            if ! echo "$headers" | grep -qi "^$h:"; then
+              echo "::error::Missing security header: $h"
+              missing=1
+            fi
+          done
+          exit $missing
 
       - name: Stop server
         run: |

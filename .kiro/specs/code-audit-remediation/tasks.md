@@ -135,7 +135,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Add `needs:`, verify the tag is on main, copy from `docs/`, use `npm ci --omit=dev`
   - _Audit: medium, CI_
 
-- [ ] 21. Make CI checks able to fail
+- [x] 21. Make CI checks able to fail
   - `health-check.yml:24-44,128-133` only echoes; `ci.yml:91-93` audit has `continue-on-error: true`
   - Probe a real URL from a repo variable (or remove the workflow); drop `continue-on-error`
   - _Audit: medium, CI_
