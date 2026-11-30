@@ -124,7 +124,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - Done as: `setup-nginx.sh` runs `certbot --nginx --redirect --hsts` by default (`-e EMAIL`, opt out with `-k`); templates and installer instructions require the certbot step
   - _Audit: medium, deployment_
 
-- [ ] 19. Don't let the service user own its code
+- [x] 19. Don't let the service user own its code
   - `install.sh:144` `chown -R webchess`, `webchess.service:30` `ReadWritePaths=/opt/webchess`; the admin later runs `setup-nginx.sh` from there as root
   - Install as `root:root` 0755/0644; drop `ReadWritePaths`
   - _Audit: medium, deployment_

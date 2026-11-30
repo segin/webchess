@@ -26,8 +26,8 @@ Environment=HOST=127.0.0.1
 # Security settings
 NoNewPrivileges=true
 PrivateTmp=true
+# The app writes no files; /opt/webchess is root-owned and read-only here
 ProtectSystem=strict
-ReadWritePaths=/opt/webchess
 ProtectHome=true
 RemoveIPC=true
 

@@ -85,19 +85,22 @@ restore_config() {
         
         if [[ -f "$CONFIG_BACKUP_DIR/.env" ]]; then
             cp "$CONFIG_BACKUP_DIR/.env" "$WEBCHESS_HOME/"
-            chown "$WEBCHESS_USER:$WEBCHESS_USER" "$WEBCHESS_HOME/.env"
+            chown "root:$WEBCHESS_USER" "$WEBCHESS_HOME/.env"
+            chmod 640 "$WEBCHESS_HOME/.env"
             print_success "Restored .env file"
         fi
         
         if [[ -f "$CONFIG_BACKUP_DIR/config.json" ]]; then
             cp "$CONFIG_BACKUP_DIR/config.json" "$WEBCHESS_HOME/"
-            chown "$WEBCHESS_USER:$WEBCHESS_USER" "$WEBCHESS_HOME/config.json"
+            chown "root:$WEBCHESS_USER" "$WEBCHESS_HOME/config.json"
+            chmod 640 "$WEBCHESS_HOME/config.json"
             print_success "Restored config.json file"
         fi
         
         if [[ -d "$CONFIG_BACKUP_DIR/config" ]]; then
             cp -r "$CONFIG_BACKUP_DIR/config" "$WEBCHESS_HOME/"
-            chown -R "$WEBCHESS_USER:$WEBCHESS_USER" "$WEBCHESS_HOME/config"
+            chown -R "root:$WEBCHESS_USER" "$WEBCHESS_HOME/config"
+            chmod -R u=rwX,g=rX,o= "$WEBCHESS_HOME/config"
             print_success "Restored config directory"
         fi
         
@@ -133,23 +136,29 @@ else
     print_info "User $WEBCHESS_USER already exists"
 fi
 
-# Create application directory
+# Create application directory. The code is owned by root and only readable
+# by the service: if the service user could modify it, code execution in the
+# app could plant a payload in deployment/*.sh (which admins run as root) or
+# in public/ (served to every player).
 print_step "Setting up application directory: $WEBCHESS_HOME"
 mkdir -p "$WEBCHESS_HOME"
-chown "$WEBCHESS_USER:$WEBCHESS_USER" "$WEBCHESS_HOME"
 
 # Copy application files
 print_step "Copying application files..."
 cp -r "$PROJECT_ROOT"/* "$WEBCHESS_HOME"/
-chown -R "$WEBCHESS_USER:$WEBCHESS_USER" "$WEBCHESS_HOME"
 
-# Restore configuration files
-restore_config
-
-# Install Node.js dependencies
+# Install Node.js dependencies from the lockfile. As root, so the tree is
+# root-owned too, with install scripts disabled so no dependency code runs
+# as root (the production dependencies need none).
 print_step "Installing Node.js dependencies..."
 cd "$WEBCHESS_HOME"
-sudo -u "$WEBCHESS_USER" npm install --production
+npm ci --omit=dev --ignore-scripts
+
+chown -R root:root "$WEBCHESS_HOME"
+chmod -R u=rwX,go=rX "$WEBCHESS_HOME"
+
+# Restore configuration files (root-owned, readable by the service group)
+restore_config
 
 # Install systemd service
 print_step "Installing systemd service..."
