@@ -1792,6 +1792,8 @@ class ChessGame {
    */
   getAllLegalMoves(color, inCheck = null, options = {}) {
     const capturesOnly = !!options.capturesOnly;
+    // With capturesOnly, also keep quiet promotions (a search "tactical" set)
+    const includePromotions = !!options.includePromotions;
     // Notation strings are for display; search callers can skip building them
     const withNotation = options.notation !== false;
     const locations = this.pieceLocations[color];
@@ -1811,7 +1813,7 @@ class ChessGame {
       if (!piece || piece.color !== color) {
         continue;
       }
-      this._addLegalMovesFrom(from, piece, state, legalMoves, capturesOnly, withNotation);
+      this._addLegalMovesFrom(from, piece, state, legalMoves, capturesOnly, withNotation, includePromotions);
     }
 
     return legalMoves;
@@ -1825,12 +1827,14 @@ class ChessGame {
    * @param {Array} out - Destination list
    * @param {boolean} capturesOnly - Only captures (including en passant)
    * @param {boolean} withNotation - Build each move's notation string
+   * @param {boolean} [includePromotions] - With capturesOnly, keep quiet promotions too
    * @private
    */
-  _addLegalMovesFrom(from, piece, state, out, capturesOnly, withNotation) {
+  _addLegalMovesFrom(from, piece, state, out, capturesOnly, withNotation, includePromotions = false) {
     for (const to of this.generatePossibleMoves(from, piece)) {
       const target = this.board[to.row][to.col];
-      if (capturesOnly && !target && !this._isEnPassantCaptureMove(from, to, piece)) {
+      if (capturesOnly && !target && !this._isEnPassantCaptureMove(from, to, piece) &&
+          !(includePromotions && piece.type === 'pawn' && (to.row === 0 || to.row === 7))) {
         continue;
       }
       if (piece.type === 'king' && Math.abs(to.col - from.col) > 1 && state.inCheck === null) {
@@ -1882,6 +1886,7 @@ class ChessGame {
 
   _getAllLegalMovesFallback(color, inCheck = null, options = {}) {
     const capturesOnly = !!options.capturesOnly;
+    const includePromotions = !!options.includePromotions;
     const withNotation = options.notation !== false;
     const legalMoves = [];
     const state = { inCheck };
@@ -1895,7 +1900,7 @@ class ChessGame {
         if (!piece || piece.color !== color) {
           continue;
         }
-        this._addLegalMovesFrom({ row, col }, piece, state, legalMoves, capturesOnly, withNotation);
+        this._addLegalMovesFrom({ row, col }, piece, state, legalMoves, capturesOnly, withNotation, includePromotions);
       }
     }
     return legalMoves;

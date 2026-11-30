@@ -397,28 +397,39 @@ class ChessAI {
       }
   }
 
-  // Quiescence Search to avoid horizon effect on captures
+  // Quiescence Search to avoid horizon effect on captures and promotions
   quiescence(chessGame, alpha, beta, isMaximizing, rootColor) {
     this.checkTime();
     if (this.isTimeUp) return 0; // discarded, see minimax
 
-    const standPat = this.evaluatePosition(chessGame);
-    
-    if (isMaximizing) {
-      if (standPat >= beta) return beta;
-      alpha = Math.max(alpha, standPat);
-    } else {
-      if (standPat <= alpha) return alpha;
-      beta = Math.min(beta, standPat);
+    const status = chessGame.gameStatus;
+    if (status === 'checkmate' || status === 'stalemate' || status === 'draw') {
+      return this.evaluatePosition(chessGame);
     }
-    
-    // Generate only capture moves (including en passant)
-    const captureMoves = this.getAllValidMoves(chessGame, chessGame.currentTurn, { capturesOnly: true });
 
-    const orderedCaptures = this.orderMoves(chessGame, captureMoves);
+    // In check the side to move cannot "stand pat" on the static score:
+    // it must answer the check, so every evasion is searched
+    const inCheck = status === 'check';
+    let moves;
+    if (inCheck) {
+      moves = this.getAllValidMoves(chessGame, chessGame.currentTurn);
+    } else {
+      const standPat = this.evaluatePosition(chessGame);
+      if (isMaximizing) {
+        if (standPat >= beta) return beta;
+        alpha = Math.max(alpha, standPat);
+      } else {
+        if (standPat <= alpha) return alpha;
+        beta = Math.min(beta, standPat);
+      }
+      // Captures (including en passant) and quiet promotions
+      moves = this.getAllValidMoves(chessGame, chessGame.currentTurn, { capturesOnly: true, includePromotions: true });
+    }
+
+    const orderedMoves = this.orderMoves(chessGame, moves);
 
     if (isMaximizing) {
-      for (const move of orderedCaptures) {
+      for (const move of orderedMoves) {
         const result = chessGame.makeMove(move, null, null, { silent: true, skipValidation: true });
         
         if (result.success) {
@@ -432,7 +443,7 @@ class ChessAI {
       }
       return alpha;
     } else {
-      for (const move of orderedCaptures) {
+      for (const move of orderedMoves) {
          const result = chessGame.makeMove(move, null, null, { silent: true, skipValidation: true });
          
          if (result.success) {
@@ -515,9 +526,9 @@ class ChessAI {
     return count;
   }
 
-  getAllValidMoves(chessGame, color, { capturesOnly = false } = {}) {
+  getAllValidMoves(chessGame, color, { capturesOnly = false, includePromotions = false } = {}) {
     // Engine move generation without display notation (unused in search)
-    const legalMoves = chessGame.getAllLegalMoves(color, null, { capturesOnly, notation: false });
+    const legalMoves = chessGame.getAllLegalMoves(color, null, { capturesOnly, includePromotions, notation: false });
     const moves = [];
 
     for (let i = 0; i < legalMoves.length; i++) {
