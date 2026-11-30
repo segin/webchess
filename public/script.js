@@ -704,7 +704,11 @@ class WebChessClient {
       type: 'CALCULATE_MOVE',
       data: {
         fen: fen,
-        requestId: this.aiRequest.id
+        requestId: this.aiRequest.id,
+        // Earlier positions and the 50-move clock, so the search can see
+        // repetitions and 50-move draws (a FEN alone carries neither)
+        history: [...this.chess.stateManager.positionHistory],
+        halfMoveClock: this.chess.halfMoveClock
       }
     });
   }

@@ -90,6 +90,21 @@ self.onmessage = function(e) {
                 gameInstance._rebuildPieceLocations();
             }
 
+            // Game history the FEN cannot carry: earlier positions (so a
+            // move completing a threefold repetition scores as a draw in the
+            // search) and the 50-move clock. The position history array is
+            // shared with the engine, so it is refilled in place.
+            const positions = gameInstance.stateManager.positionHistory;
+            positions.length = 0;
+            if (Array.isArray(data.history)) {
+                positions.push(...data.history.filter(p => typeof p === 'string').slice(-100));
+            }
+            gameInstance.halfMoveClock = Number.isInteger(data.halfMoveClock) && data.halfMoveClock >= 0
+                ? data.halfMoveClock
+                : 0;
+            gameInstance.gameStatus = 'active';
+            gameInstance.winner = null;
+
             const startTime = Date.now();
             const bestMove = aiInstance.getBestMove(gameInstance);
             const timeTaken = Date.now() - startTime;

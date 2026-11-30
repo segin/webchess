@@ -187,7 +187,7 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
 - [x] 38. Make `loadFromState` restore clocks, winner, check state and position history (`chessGame.js:3537-3575`)
 - [x] 39. Make `makeMove` atomic: validate turn before mutating the board (`chessGame.js:259,1513`)
 - [x] 40. Quiescence search: include en passant captures and promotions; no stand-pat while in check (`chessAI.js:372-422`) — en passant done in task 16
-- [ ] 41. Make the AI repetition-aware (avoid repeating when ahead)
+- [x] 41. Make the AI repetition-aware (avoid repeating when ahead)
 - [ ] 42. Remove AI dead code (`cloneGame`, `getPositionValue`, `positionValues`)
 - [ ] 43. Keyboard play: arrow-key/Enter board navigation as the help text promises; focusable under-promotion buttons; promotion cancel (`index.html:141-142`)
 - [x] 44. Show "You resigned." to the resigning player (clear session in the `game-end` handler) (`script.js:1322-1333,696-700`) — done with task 6

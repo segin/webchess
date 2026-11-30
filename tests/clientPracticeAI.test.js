@@ -79,6 +79,13 @@ describe('AI request matching', () => {
     data: { move: { from: sq(from), to: sq(to) }, requestId }
   });
 
+  test('requests carry the position history and 50-move clock', () => {
+    const [request] = requests(white());
+    expect(request.data.history).toEqual(client.chess.stateManager.positionHistory);
+    expect(request.data.history.length).toBeGreaterThan(0);
+    expect(request.data.halfMoveClock).toBe(0);
+  });
+
   test('Step while the AI is already thinking does not send a duplicate request', () => {
     expect(requests(white())).toHaveLength(1);
     client.stepAI();
