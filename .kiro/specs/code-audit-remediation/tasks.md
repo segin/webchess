@@ -223,3 +223,10 @@ Legend: `[ ]` todo, `[-]` in progress, `[x]` done.
   - The server serves `index.html` with content-versioned URLs (`script.js?v=<sha256 prefix>`, `src/server/clientAssets.js`); script.js starts the AI worker with its own query and the worker imports `shared.bundle.js` with it
   - Proof (headless Chrome behind a proxy adding the old nginx headers): after loading the old release, the new release fetched every client file from the network under `?v=` URLs and ran the new code, while a plain `/script.js` request still came back from the year-long cache
   - _Found: side review of task 17_
+
+- [x] 61. Get the deployment fixes onto servers that are already running
+  - The systemd unit and nginx config are copied onto a server once. Re-running `install.sh` (its advertised upgrade path) re-copies the unit, but nothing refreshes nginx, so existing servers keep running without the per-IP limits (task 35) and HTTPS (task 18). The docs' "Updating WebChess" steps were broken too: `git pull` in `/opt/webchess` (not a git checkout; root-owned since task 19) and `npm install --production` (runs install scripts)
+  - nginx templates carry `webchess-nginx-template: N`; `install.sh` warns about enabled WebChess sites with an older number and prints the `setup-nginx.sh` command (certbot non-interactive reinstalls the existing certificate: checked in certbot 5.10 source)
+  - Rewrote the update steps in `docs/DEPLOYMENT.md`, `docs/DEBIAN_INSTALL.md` and `deployment/README.md`; replaced stale copies of the old unit (`ReadWritePaths=/opt/webchess`) and `chown webchess:webchess` advice that would undo task 19; fixed `deployment/README.md`'s HTTPS steps (uncommenting a 443 block that no longer exists)
+  - Proof: installer run in node:22-bookworm with an old site, a current site, another app and a dangling link enabled: only the old site is reported; no output without nginx; shellcheck and `nginx -t` pass
+  - _Found: side review of the remediation summary_

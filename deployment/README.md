@@ -44,8 +44,8 @@ sudo ./install.sh
 
 ### 2. Set Up Nginx Subdomain (Recommended)
 ```bash
-# Basic setup - creates chess.yourdomain.com
-sudo ./setup-nginx.sh -d yourdomain.com
+# Basic setup - creates https://chess.yourdomain.com (certificate via certbot)
+sudo ./setup-nginx.sh -d yourdomain.com -e you@yourdomain.com
 
 # Custom subdomain - creates games.yourdomain.com  
 sudo ./setup-nginx.sh -d yourdomain.com -s games
@@ -63,6 +63,8 @@ The `setup-nginx.sh` script supports these options:
 | `-d DOMAIN` | Your domain name (required) | `-d example.com` |
 | `-s SUBDOMAIN` | Subdomain for WebChess (default: chess) | `-s games` |
 | `-n CONFIG_NAME` | Nginx config file name (default: webchess) | `-n chess-game` |
+| `-e EMAIL` | Contact email for the Let's Encrypt certificate (recommended) | `-e you@example.com` |
+| `-k` | Keep plain HTTP: skip the certificate (not recommended) | |
 | `-h` | Show help message | |
 
 ## Configuration Templates
@@ -70,12 +72,14 @@ The `setup-nginx.sh` script supports these options:
 ### nginx-subdomain.conf
 - **Purpose**: Template for subdomain-based nginx configuration
 - **Placeholders**: `SUBDOMAIN.DOMAIN.COM` (replaced by setup script)
-- **Features**: 
-  - HTTP/HTTPS support (HTTPS section commented out)
+- **Features**:
   - WebSocket support for Socket.IO
+  - Per-IP connection and handshake limits
   - Security headers
-  - Static file caching
   - Gzip compression
+  - HTTPS added by certbot (`setup-nginx.sh` runs it)
+- **Version**: the `webchess-nginx-template: N` line; `install.sh` warns on
+  upgrade about enabled sites built from an older template
 
 ### webchess.service
 - **Purpose**: systemd service definition
@@ -110,19 +114,24 @@ sudo systemctl reload nginx
 
 ## SSL Certificate Setup
 
-After nginx configuration:
+`setup-nginx.sh` does this unless run with `-k`. After a manual nginx setup:
 
 ```bash
 # Install certbot
 sudo apt install certbot python3-certbot-nginx
 
-# Get certificate for your subdomain
-sudo certbot --nginx -d chess.yourdomain.com
-
-# Enable HTTPS redirect (uncomment in nginx config)
-sudo nano /etc/nginx/sites-available/webchess
-# Uncomment the HTTPS server block and HTTP redirect
+# Get a certificate; certbot adds the HTTPS server block, the HTTP->HTTPS
+# redirect and HSTS to the site config
+sudo certbot --nginx -d chess.yourdomain.com --redirect --hsts
 ```
+
+## Upgrading
+
+Run `sudo ./install.sh` again from an updated checkout: it keeps `.env` and
+`config/`, replaces `/opt/webchess` and reinstalls `webchess.service`. It
+does not touch nginx; when it reports a site built from an older template,
+re-run `setup-nginx.sh` with the options you used the first time. See
+"Updating WebChess" in `docs/DEPLOYMENT.md`.
 
 ## Troubleshooting
 
@@ -132,7 +141,9 @@ sudo nano /etc/nginx/sites-available/webchess
    - Check version: `node --version`
    - Update if needed: Follow Node.js installation instructions above
 2. **Port conflicts**: Change PORT in systemd service environment
-3. **Permission errors**: Check file ownership (`chown -R webchess:webchess /opt/webchess`)
+3. **Permission errors**: `/opt/webchess` should be owned by root and readable by all
+   (`chown -R root:root /opt/webchess && chmod -R u=rwX,go=rX /opt/webchess`); the
+   service writes nothing there, so don't give it to the `webchess` user
 4. **Nginx conflicts**: Ensure subdomain doesn't conflict with existing sites
 5. **DNS issues**: Verify subdomain DNS points to your server
 

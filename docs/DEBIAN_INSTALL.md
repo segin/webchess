@@ -195,8 +195,10 @@ sudo lsof -i :3000
 
 #### Permission issues
 ```bash
-# Fix ownership
-sudo chown -R webchess:webchess /opt/webchess
+# The code is owned by root and readable by all; the service writes
+# nothing there. Don't hand it to the webchess user.
+sudo chown -R root:root /opt/webchess
+sudo chmod -R u=rwX,go=rX /opt/webchess
 
 # Check file permissions
 ls -la /opt/webchess/
@@ -230,24 +232,44 @@ ls -la /etc/nginx/sites-enabled/
 
 ### Updating WebChess
 
+The copy in `/opt/webchess` is not a git checkout, and the service cannot
+write to it: update your own clone and install from it again.
+
 ```bash
-# Stop service
-sudo systemctl stop webchess
+cd ~/webchess        # your clone of the repository
+git pull
 
-# Backup current installation
-sudo cp -r /opt/webchess /opt/webchess.backup.$(date +%Y%m%d)
-
-# Update from git
-cd /opt/webchess
-sudo -u webchess git pull origin main
-sudo -u webchess npm install --production
-
-# Restart service
-sudo systemctl start webchess
-
-# Verify update
+# Stops the service, keeps .env and config/, replaces /opt/webchess,
+# reinstalls the systemd unit and starts the service again
+sudo ./deployment/install.sh
 sudo systemctl status webchess
 ```
+
+Docker installs: `git pull`, then `sudo ./deployment/install.sh --docker`
+rebuilds the image and restarts the container.
+
+If you installed by hand rather than with `install.sh`, repeat the
+installation steps from the new checkout, including copying
+`deployment/webchess.service` to `/etc/systemd/system/` (then
+`sudo systemctl daemon-reload`): releases change the service unit as well
+as the code.
+
+**nginx is not part of the update.** When a release changes the nginx
+template, `install.sh` lists the enabled sites still using an older one.
+Refresh a site by re-running the nginx setup with the options you used the
+first time (answer `y` to overwrite it; certbot reinstalls your existing
+certificate):
+
+```bash
+sudo /opt/webchess/deployment/setup-nginx.sh -d yourdomain.com -e you@yourdomain.com
+```
+
+If you wrote the nginx config by hand, merge in the changes from
+`deployment/nginx.conf` instead.
+
+Servers installed before the security fixes of late November 2026 need
+both steps: those fixes put the app in a systemd sandbox and added per-IP
+connection limits and HTTPS to the nginx config.
 
 ### Uninstalling
 

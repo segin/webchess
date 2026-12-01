@@ -2,7 +2,7 @@
 
 ## System Requirements
 
-- Node.js 16 or higher
+- Node.js 18.14 or higher (22 or later recommended)
 - npm (comes with Node.js)
 - systemd (for daemon service)
 - nginx (for reverse proxy)
@@ -29,27 +29,34 @@ curl http://localhost:3000
 
 ## System Daemon Setup
 
-### 1. Create System User
+### 1. Install the Application
+
+`sudo ./deployment/install.sh` does steps 1-3 for you. By hand:
 
 ```bash
-# Create a dedicated user for the service
+# A dedicated user for the service
 sudo useradd --system --shell /bin/false --home /opt/webchess webchess
 
-# Create application directory
+# Copy the code. It stays owned by root and only readable by the service:
+# if the service could modify it, a compromised app could plant code in
+# public/ (served to every player) or deployment/*.sh (run as root).
 sudo mkdir -p /opt/webchess
-sudo chown webchess:webchess /opt/webchess
-
-# Copy application files
-sudo cp -r . /opt/webchess/
-sudo chown -R webchess:webchess /opt/webchess
-
-# Install dependencies as the webchess user
-sudo -u webchess npm install --production --prefix /opt/webchess
+sudo cp -r ./* /opt/webchess/
+cd /opt/webchess
+# Production dependencies from the lockfile, with no install scripts
+sudo npm ci --omit=dev --ignore-scripts
+sudo chown -R root:root /opt/webchess
+sudo chmod -R u=rwX,go=rX /opt/webchess
 ```
 
-### 2. Create systemd Service File
+### 2. Install the systemd Service
 
-Create `/etc/systemd/system/webchess.service`:
+```bash
+sudo cp /opt/webchess/deployment/webchess.service /etc/systemd/system/
+```
+
+The unit runs the app as `webchess` in a sandbox: read-only filesystem, no
+capabilities, a restricted set of system calls. Its contents, for reference:
 
 ```ini
 [Unit]
@@ -80,10 +87,39 @@ Environment=HOST=127.0.0.1
 # Security settings
 NoNewPrivileges=true
 PrivateTmp=true
+# The app writes no files; /opt/webchess is root-owned and read-only here
 ProtectSystem=strict
-ReadWritePaths=/opt/webchess
 ProtectHome=true
 RemoveIPC=true
+UMask=0077
+
+# No privileges needed: unprivileged user, port above 1024
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=true
+
+# Kernel and system state are off limits
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+LockPersonality=true
+RestrictRealtime=true
+RestrictNamespaces=true
+
+# Network: IPv4/IPv6 for clients, Unix sockets for journald
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+# System calls a normal service needs, native ABI only
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+SystemCallArchitectures=native
+# MemoryDenyWriteExecute is deliberately not set: V8's JIT needs
+# writable-and-executable memory.
 
 [Install]
 WantedBy=multi-user.target
@@ -410,8 +446,10 @@ find $BACKUP_DIR -name "webchess_*.tar.gz" -mtime +7 -delete
 
 2. **Permission denied**
    ```bash
-   sudo chown -R webchess:webchess /opt/webchess
-   sudo chmod +x /opt/webchess/src/server/index.js
+   # The code is owned by root and readable by all; the service writes nothing
+   # there. Don't hand it to the webchess user: see Installation above.
+   sudo chown -R root:root /opt/webchess
+   sudo chmod -R u=rwX,go=rX /opt/webchess
    ```
 
 3. **Service won't start**
@@ -449,21 +487,44 @@ find $BACKUP_DIR -name "webchess_*.tar.gz" -mtime +7 -delete
 
 ### Updating WebChess
 
+The copy in `/opt/webchess` is not a git checkout, and the service cannot
+write to it: update your own clone and install from it again.
+
 ```bash
-# Stop the service
-sudo systemctl stop webchess
+cd ~/webchess        # your clone of the repository
+git pull
 
-# Backup current version
-sudo cp -r /opt/webchess /opt/webchess.backup.$(date +%Y%m%d)
-
-# Update code
-cd /opt/webchess
-sudo -u webchess git pull origin main
-sudo -u webchess npm install --production
-
-# Restart service
-sudo systemctl start webchess
+# Stops the service, keeps .env and config/, replaces /opt/webchess,
+# reinstalls the systemd unit and starts the service again
+sudo ./deployment/install.sh
+sudo systemctl status webchess
 ```
+
+Docker installs: `git pull`, then `sudo ./deployment/install.sh --docker`
+rebuilds the image and restarts the container.
+
+If you installed by hand rather than with `install.sh`, repeat the
+installation steps from the new checkout, including copying
+`deployment/webchess.service` to `/etc/systemd/system/` (then
+`sudo systemctl daemon-reload`): releases change the service unit as well
+as the code.
+
+**nginx is not part of the update.** When a release changes the nginx
+template, `install.sh` lists the enabled sites still using an older one.
+Refresh a site by re-running the nginx setup with the options you used the
+first time (answer `y` to overwrite it; certbot reinstalls your existing
+certificate):
+
+```bash
+sudo /opt/webchess/deployment/setup-nginx.sh -d yourdomain.com -e you@yourdomain.com
+```
+
+If you wrote the nginx config by hand, merge in the changes from
+`deployment/nginx.conf` instead.
+
+Servers installed before the security fixes of late November 2026 need
+both steps: those fixes put the app in a systemd sandbox and added per-IP
+connection limits and HTTPS to the nginx config.
 
 ### Monitoring Resource Usage
 
