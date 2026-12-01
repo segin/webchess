@@ -223,6 +223,37 @@ echo "   ${CYAN}•${RESET} Restart nginx: ${WHITE}systemctl restart nginx${RESE
 echo "   ${CYAN}•${RESET} Enable HTTPS: ${WHITE}certbot --nginx -d chess.yourdomain.com --redirect --hsts${RESET}"
 echo ""
 
+# Releases can change the nginx config too, which this script does not
+# manage. Point out enabled WebChess sites (those proxying to the app) built
+# from an older template: each template carries "webchess-nginx-template: N".
+template_version() {
+    sed -n 's/^# webchess-nginx-template: \([0-9][0-9]*\)$/\1/p' "$1" | head -n 1
+}
+NGINX_TEMPLATE_VERSION="$(template_version "$WEBCHESS_HOME/deployment/nginx-subdomain.conf")"
+OUTDATED_SITES=()
+if [[ -n "$NGINX_TEMPLATE_VERSION" && -d /etc/nginx/sites-enabled ]]; then
+    for site in /etc/nginx/sites-enabled/*; do
+        [[ -f "$site" ]] || continue
+        grep -q 'proxy_pass http://127\.0\.0\.1:3000' "$site" || continue
+        site_version="$(template_version "$site")"
+        if (( ${site_version:-1} < NGINX_TEMPLATE_VERSION )); then
+            OUTDATED_SITES+=("$(readlink -f "$site")")
+        fi
+    done
+fi
+if [[ ${#OUTDATED_SITES[@]} -gt 0 ]]; then
+    print_warning "nginx is still using an older WebChess config, which this script does not update:"
+    for site in "${OUTDATED_SITES[@]}"; do
+        echo "   ${WHITE}${site}${RESET}"
+    done
+    echo "   It lacks fixes from this release (such as per-IP connection limits and HTTPS)."
+    echo "   Refresh it by re-running the nginx setup with the options you used before:"
+    echo "   ${WHITE}sudo $WEBCHESS_HOME/deployment/setup-nginx.sh -d yourdomain.com [-s subdomain] [-n name] -e you@yourdomain.com${RESET}"
+    echo "   (certbot reinstalls your existing certificate), or merge in the changes from"
+    echo "   ${WHITE}$WEBCHESS_HOME/deployment/nginx.conf${RESET} by hand."
+    echo ""
+fi
+
 echo "${BOLD}${BLUE}💡 To upgrade WebChess in the future, simply run this script again.${RESET}"
 echo "${BOLD}${BLUE}   Your configuration files will be preserved automatically.${RESET}"
 echo ""
